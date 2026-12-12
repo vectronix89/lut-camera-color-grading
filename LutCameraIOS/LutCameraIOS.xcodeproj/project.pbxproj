@@ -1,0 +1,272 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		110000010000000000000001 /* LutCameraIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000010000000000000001 /* LutCameraIOSApp.swift */; };
+		110000020000000000000001 /* CubeLutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000020000000000000001 /* CubeLutParser.swift */; };
+		110000030000000000000001 /* MetalLutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000030000000000000001 /* MetalLutEngine.swift */; };
+		110000040000000000000001 /* LutShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 120000040000000000000001 /* LutShaders.metal */; };
+		110000050000000000000001 /* BundledLutProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000050000000000000001 /* BundledLutProvider.swift */; };
+		110000060000000000000001 /* LutGradingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000060000000000000001 /* LutGradingView.swift */; };
+		110000070000000000000001 /* eterna_sample_33.cube in Resources */ = {isa = PBXBuildFile; fileRef = 120000070000000000000001 /* eterna_sample_33.cube */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		100000010000000000000001 /* LutCameraIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LutCameraIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		120000010000000000000001 /* LutCameraIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LutCameraIOSApp.swift; sourceTree = "<group>"; };
+		120000020000000000000001 /* CubeLutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeLutParser.swift; sourceTree = "<group>"; };
+		120000030000000000000001 /* MetalLutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLutEngine.swift; sourceTree = "<group>"; };
+		120000040000000000000001 /* LutShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = LutShaders.metal; sourceTree = "<group>"; };
+		120000050000000000000001 /* BundledLutProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledLutProvider.swift; sourceTree = "<group>"; };
+		120000060000000000000001 /* LutGradingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LutGradingView.swift; sourceTree = "<group>"; };
+		120000070000000000000001 /* eterna_sample_33.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = eterna_sample_33.cube; sourceTree = "<group>"; };
+		120000080000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		130000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		140000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				140000020000000000000001 /* LutCameraIOS */,
+				140000030000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		140000020000000000000001 /* LutCameraIOS */ = {
+			isa = PBXGroup;
+			children = (
+				120000010000000000000001 /* LutCameraIOSApp.swift */,
+				120000080000000000000001 /* Info.plist */,
+				140000040000000000000001 /* Core */,
+				140000050000000000000001 /* Shaders */,
+				140000060000000000000001 /* Views */,
+				140000070000000000000001 /* Resources */,
+			);
+			path = LutCameraIOS;
+			sourceTree = "<group>";
+		};
+		140000030000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				100000010000000000000001 /* LutCameraIOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		140000040000000000000001 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				120000020000000000000001 /* CubeLutParser.swift */,
+				120000030000000000000001 /* MetalLutEngine.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		140000050000000000000001 /* Shaders */ = {
+			isa = PBXGroup;
+			children = (
+				120000040000000000000001 /* LutShaders.metal */,
+			);
+			path = Shaders;
+			sourceTree = "<group>";
+		};
+		140000060000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				120000060000000000000001 /* LutGradingView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		140000070000000000000001 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				120000050000000000000001 /* BundledLutProvider.swift */,
+				140000080000000000000001 /* SampleLuts */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		140000080000000000000001 /* SampleLuts */ = {
+			isa = PBXGroup;
+			children = (
+				120000070000000000000001 /* eterna_sample_33.cube */,
+			);
+			path = SampleLuts;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		150000010000000000000001 /* LutCameraIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 160000020000000000000001 /* Build configuration list for PBXNativeTarget "LutCameraIOS" */;
+			buildPhases = (
+				170000010000000000000001 /* Sources */,
+				130000010000000000000001 /* Frameworks */,
+				180000010000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LutCameraIOS;
+			productName = LutCameraIOS;
+			productReference = 100000010000000000000001 /* LutCameraIOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		190000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 160000010000000000000001 /* Build configuration list for PBXProject "LutCameraIOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 140000010000000000000001;
+			productRefGroup = 140000030000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				150000010000000000000001 /* LutCameraIOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		180000010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				110000070000000000000001 /* eterna_sample_33.cube in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		170000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				110000010000000000000001 /* LutCameraIOSApp.swift in Sources */,
+				110000020000000000000001 /* CubeLutParser.swift in Sources */,
+				110000030000000000000001 /* MetalLutEngine.swift in Sources */,
+				110000040000000000000001 /* LutShaders.metal in Sources */,
+				110000050000000000000001 /* BundledLutProvider.swift in Sources */,
+				110000060000000000000001 /* LutGradingView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1A0000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1A0000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		1A0000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LutCameraIOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.LutCameraIOS;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1A0000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LutCameraIOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.LutCameraIOS;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		160000010000000000000001 /* Build configuration list for PBXProject "LutCameraIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A0000010000000000000001 /* Debug */,
+				1A0000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		160000020000000000000001 /* Build configuration list for PBXNativeTarget "LutCameraIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A0000030000000000000001 /* Debug */,
+				1A0000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 190000010000000000000001 /* Project object */;
+}

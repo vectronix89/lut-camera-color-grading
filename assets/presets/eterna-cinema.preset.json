@@ -1,0 +1,26 @@
+{
+  "id": "eterna-cinema",
+  "name": "Eterna Cinema",
+  "version": 1,
+  "color_space_input": "rec709_srgb",
+  "lut_size": 33,
+  "default_intensity": 0.85,
+  "parameters": {
+    "exposure_ev": 0.0,
+    "contrast": 0.9,
+    "saturation": 0.83,
+    "black_lift": 0.035,
+    "highlight_rolloff": 0.75,
+    "shadow_tint_rgb": [
+      -0.012,
+      0.004,
+      0.014
+    ],
+    "highlight_tint_rgb": [
+      0.01,
+      0.003,
+      -0.008
+    ]
+  },
+  "lut_file": "eterna_sample_33.cube"
+}

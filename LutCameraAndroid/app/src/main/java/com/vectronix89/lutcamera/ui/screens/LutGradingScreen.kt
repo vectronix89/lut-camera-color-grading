@@ -1,0 +1,324 @@
+package com.vectronix89.lutcamera.ui.screens
+
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.vectronix89.lutcamera.R
+import com.vectronix89.lutcamera.lut.CubeLutData
+import com.vectronix89.lutcamera.lut.CubeLutParser
+import com.vectronix89.lutcamera.rendering.PhotoLutProcessor
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun LutGradingScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var originalBitmap by remember { mutableStateOf(createSampleGradientBitmap()) }
+    var gradedBitmap by remember { mutableStateOf(originalBitmap) }
+    var activeLut by remember { mutableStateOf<CubeLutData?>(null) }
+    var activePreset by remember { mutableStateOf("Eterna Cinema") }
+    var intensity by remember { mutableFloatStateOf(0.85f) }
+    var splitRatio by remember { mutableFloatStateOf(0.5f) }
+    var statusText by remember { mutableStateOf("Memuat Eterna Cinema...") }
+
+    fun reprocess() {
+        scope.launch {
+            val processed = withContext(Dispatchers.Default) {
+                if (activePreset == "Original") {
+                    originalBitmap
+                } else {
+                    PhotoLutProcessor.applyTrilinear(originalBitmap, activeLut, intensity)
+                }
+            }
+            gradedBitmap = processed
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) {
+            context.resources.openRawResource(R.raw.eterna_sample_33).use {
+                CubeLutParser.parse(it)
+            }
+        }
+        activeLut = loaded
+        activePreset = "Eterna Cinema"
+        statusText = "Preset aktif: ${loaded.title} (${loaded.size}^3)"
+        reprocess()
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val decoded = BitmapFactory.decodeStream(stream)
+                        decoded?.let { scaleDownIfNeeded(it, 1600) }
+                    }
+                }
+                if (bmp != null) {
+                    originalBitmap = bmp
+                    statusText = "Foto galeri dimuat (${bmp.width}x${bmp.height})"
+                    reprocess()
+                }
+            }
+        }
+    }
+
+    val cubePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val parsed = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { CubeLutParser.parse(it) }
+                    }
+                    if (parsed != null) {
+                        activeLut = parsed
+                        activePreset = parsed.title
+                        statusText = "Loaded .cube: ${parsed.title} (${parsed.size}^3)"
+                        reprocess()
+                    }
+                } catch (e: Exception) {
+                    statusText = "Error file .cube: ${e.message}"
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("LUT Color Grading", style = MaterialTheme.typography.headlineSmall)
+
+        BeforeAfterSplitBox(
+            beforeBitmap = originalBitmap,
+            afterBitmap = gradedBitmap,
+            splitRatio = splitRatio,
+            onSplitChange = { splitRatio = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .clip(RoundedCornerShape(16.dp))
+        )
+
+        Text(statusText, style = MaterialTheme.typography.bodySmall)
+
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("LUT Intensity")
+                Text(String.format(Locale.US, "%.0f%%", intensity * 100f))
+            }
+            Slider(
+                value = intensity,
+                onValueChange = {
+                    intensity = it
+                    reprocess()
+                },
+                valueRange = 0f..1f
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = activePreset == "Original",
+                onClick = {
+                    activePreset = "Original"
+                    statusText = "Menampilkan gambar asli."
+                    reprocess()
+                },
+                label = { Text("Original") }
+            )
+            FilterChip(
+                selected = activePreset == "Eterna Cinema",
+                onClick = {
+                    activePreset = "Eterna Cinema"
+                    statusText = "Preset aktif: Eterna Cinema"
+                    reprocess()
+                },
+                label = { Text("Eterna Cinema") }
+            )
+            OutlinedButton(onClick = { cubePicker.launch(arrayOf("*/*")) }) {
+                Text("Load .cube")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = { photoPicker.launch("image/*") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Pilih Foto")
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            saveBitmapToGallery(context, gradedBitmap)
+                        }
+                        statusText = if (saved) {
+                            "Foto disimpan ke Pictures/LutCamera"
+                        } else {
+                            "Gagal menyimpan foto ke MediaStore."
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Simpan Foto")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BeforeAfterSplitBox(
+    beforeBitmap: Bitmap,
+    afterBitmap: Bitmap,
+    splitRatio: Float,
+    onSplitChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val beforeImg = remember(beforeBitmap) { beforeBitmap.asImageBitmap() }
+    val afterImg = remember(afterBitmap) { afterBitmap.asImageBitmap() }
+
+    Box(
+        modifier = modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures { change, _ ->
+                change.consume()
+                val ratio = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                onSplitChange(ratio)
+            }
+        }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val dstSize = IntSize(size.width.toInt(), size.height.toInt())
+            drawImage(image = afterImg, dstSize = dstSize)
+            val splitX = size.width * splitRatio
+            clipRect(left = 0f, top = 0f, right = splitX, bottom = size.height) {
+                drawImage(image = beforeImg, dstSize = dstSize)
+            }
+            drawLine(
+                color = androidx.compose.ui.graphics.Color.White,
+                start = Offset(splitX, 0f),
+                end = Offset(splitX, size.height),
+                strokeWidth = 4f
+            )
+        }
+    }
+}
+
+private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= maxDim && h <= maxDim) return bitmap
+    val scale = maxDim.toFloat() / maxOf(w, h)
+    return Bitmap.createScaledBitmap(bitmap, (w * scale).toInt(), (h * scale).toInt(), true)
+}
+
+private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap): Boolean {
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "LUT_${System.currentTimeMillis()}.jpg")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/LutCamera")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    return try {
+        resolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        }
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun createSampleGradientBitmap(): Bitmap {
+    val bmp = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint().apply {
+        shader = LinearGradient(
+            0f,
+            0f,
+            900f,
+            600f,
+            intArrayOf(0xFF1F3857.toInt(), 0xFFDC8F61.toInt(), 0xFFF5E0C2.toInt()),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRect(0f, 0f, 900f, 600f, paint)
+    return bmp
+}
