@@ -133,8 +133,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
@@ -154,8 +152,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
         if (uri != null && !isExportingVideo) {
             scope.launch {
                 isExportingVideo = true
@@ -171,6 +167,11 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                         onProgress = { pct ->
                             scope.launch(Dispatchers.Main) { videoProgress = pct }
                         }
+                }
+            } catch (e: Exception) {
+                statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
+            }
+        }
 
     val cubeFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -193,6 +194,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+    }
                     )
                 }
                 isExportingVideo = false
@@ -207,7 +209,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
 
     val cubePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 try {
