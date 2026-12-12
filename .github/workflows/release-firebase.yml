@@ -51,6 +51,13 @@ jobs:
           name: LutCameraAndroid-release-apk
           path: LutCameraAndroid/app/build/outputs/apk/release/*.apk
 
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: LutCameraAndroid/app/build/outputs/apk/release/*.apk
+          generate_release_notes: true
+
       - name: Distribute Android APK to Firebase App Distribution
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
