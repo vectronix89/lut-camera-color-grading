@@ -241,10 +241,10 @@ object VideoLutExporter {
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
             resolver.openOutputStream(uri)?.use { out ->
-                FileOutputStream(file).use { input ->
-                    input.channel.transferTo(0, file.length(), out as? FileOutputStream ?: return@use)
+                file.inputStream().use { input ->
+                    input.copyTo(out)
                 }
-            }
+            } ?: return false
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
