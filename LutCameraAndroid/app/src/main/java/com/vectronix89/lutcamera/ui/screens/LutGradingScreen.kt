@@ -171,6 +171,28 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                         onProgress = { pct ->
                             scope.launch(Dispatchers.Main) { videoProgress = pct }
                         }
+
+    val cubeFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    val parsed = CubeLutParser.parse(inputStream)
+                    if (parsed != null) {
+                        activeLut = parsed
+                        activePreset = parsed.title.ifBlank { "Custom .cube" }
+                        statusText = "LUT dimuat: ${activePreset}"
+                        reprocess()
+                    } else {
+                        statusText = "Gagal membaca format fail .cube."
+                    }
+                }
+            } catch (e: Exception) {
+                statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
+            }
+        }
+    }
                     )
                 }
                 isExportingVideo = false
@@ -283,7 +305,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 OutlinedButton(
-                    onClick = { cameraPermissionLauncher.launch("*/*") },
+                    onClick = { cubeFilePicker.launch("*/*") },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
