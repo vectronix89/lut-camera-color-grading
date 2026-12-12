@@ -283,7 +283,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 OutlinedButton(
-                    onClick = { lutPicker.launch("*/*") },
+                    onClick = { cameraPermissionLauncher.launch("*/*") },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
