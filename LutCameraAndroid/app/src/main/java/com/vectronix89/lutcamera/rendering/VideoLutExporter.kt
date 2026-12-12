@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -14,8 +15,20 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.vectronix89.lutcamera.lut.CubeLutData
 import java.io.File
-import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.nio.ByteBuffer
+
+enum class VideoExportResolution(
+    val label: String,
+    val shortSide: Int,
+    val bitRate: Int
+) {
+    RES_720P("720p", 720, 5_000_000),
+    RES_1080P("1080p", 1080, 10_000_000),
+    RES_2K("2K (1440p)", 1440, 20_000_000),
+    RES_4K("4K (2160p)", 2160, 45_000_000),
+    RES_8K("8K (4320p)", 4320, 95_000_000)
+}
 
 object VideoLutExporter {
     fun normalizedDimensions(rotationDegrees: Int, width: Int, height: Int): Pair<Int, Int> {
@@ -27,28 +40,46 @@ object VideoLutExporter {
         }
     }
 
-    fun readRotationDegrees(context: Context, uri: Uri): Int {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(context, uri)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        } catch (_: Exception) {
-            0
-        } finally {
-            retriever.release()
+    fun targetDimensions(
+        baseWidth: Int,
+        baseHeight: Int,
+        resolution: VideoExportResolution
+    ): Pair<Int, Int> {
+        val w = baseWidth.coerceAtLeast(2)
+        val h = baseHeight.coerceAtLeast(2)
+        val targetShort = resolution.shortSide.coerceAtLeast(2)
+        val (scaledW, scaledH) = if (w <= h) {
+            val ratio = targetShort.toDouble() / w.toDouble()
+            Pair(targetShort, (h * ratio).toInt().coerceAtLeast(2))
+        } else {
+            val ratio = targetShort.toDouble() / h.toDouble()
+            Pair((w * ratio).toInt().coerceAtLeast(2), targetShort)
+        }
+        val evenW = if (scaledW % 2 == 0) scaledW else scaledW - 1
+        val evenH = if (scaledH % 2 == 0) scaledH else scaledH - 1
+        return Pair(evenW.coerceAtLeast(2), evenH.coerceAtLeast(2))
+    }
+
+    private fun isEncoderSupported(mimeType: String, width: Int, height: Int): Boolean {
+        val codecList = MediaCodecList(MediaCodecList.ALL_CODECS)
+        return codecList.codecInfos.any { info ->
+            if (!info.isEncoder) return@any false
+            try {
+                val caps = info.getCapabilitiesForType(mimeType)
+                caps.videoCapabilities?.isSizeSupported(width, height) == true
+            } catch (_: IllegalArgumentException) {
+                false
+            }
         }
     }
 
-    /**
-     * Extracts frames via MediaExtractor/MediaMetadataRetriever, applies trilinear 3D LUT,
-     * encodes H.264 via MediaCodec + MediaMuxer, and saves to Movies/LutCamera.
-     */
     fun exportGradedVideoToGallery(
         context: Context,
         sourceUri: Uri,
         lut: CubeLutData?,
         intensity: Float,
-        onProgress: (Float) -> Unit
+        resolution: VideoExportResolution = VideoExportResolution.RES_1080P,
+        onProgress: (Float) -> Unit = {}
     ): Boolean {
         val tempFile = File(context.cacheDir, "lut_export_${System.currentTimeMillis()}.mp4")
         val retriever = MediaMetadataRetriever()
@@ -63,9 +94,12 @@ object VideoLutExporter {
             val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 720
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1000L) ?: 1000L
 
-            val (outW, outH) = normalizedDimensions(rotation, rawW, rawH)
-            val evenW = if (outW % 2 == 0) outW else outW - 1
-            val evenH = if (outH % 2 == 0) outH else outH - 1
+            val (normW, normH) = normalizedDimensions(rotation, rawW, rawH)
+            val (evenW, evenH) = targetDimensions(normW, normH, resolution)
+            val mimeType = MediaFormat.MIMETYPE_VIDEO_AVC
+            if (!isEncoderSupported(mimeType, evenW, evenH)) {
+                return false
+            }
 
             extractor.setDataSource(context, sourceUri, null)
             var videoTrackIndex = -1
@@ -79,14 +113,14 @@ object VideoLutExporter {
             }
             if (videoTrackIndex < 0) return false
 
-            val outFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, evenW, evenH).apply {
+            val outFormat = MediaFormat.createVideoFormat(mimeType, evenW, evenH).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, resolution.bitRate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, 24)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
 
-            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
+            encoder = MediaCodec.createEncoderByType(mimeType).apply {
                 configure(outFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 start()
             }
@@ -105,10 +139,8 @@ object VideoLutExporter {
                 val rawFrame = retriever.getFrameAtTime(ptsUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
                 val scaled = Bitmap.createScaledBitmap(rawFrame, evenW, evenH, true)
                 if (scaled !== rawFrame) rawFrame.recycle()
-
                 val graded = PhotoLutProcessor.applyTrilinear(scaled, lut, intensity)
                 if (graded !== scaled) scaled.recycle()
-
                 val yuvBytes = rgbaBitmapToNv12(graded, evenW, evenH)
                 graded.recycle()
 
@@ -121,26 +153,21 @@ object VideoLutExporter {
                     encoder.queueInputBuffer(inputBufferId, 0, copyLen, ptsUs, 0)
                 }
 
-                drainEncoder(encoder, muxer, bufferInfo, endOfStream = false, currentTrack = muxerTrackIndex) { track, started ->
+                drainEncoder(encoder, muxer, bufferInfo, endOfStream = false, currentTrack = muxerTrackIndex, started = muxerStarted) { track, started ->
                     muxerTrackIndex = track
                     muxerStarted = started
                 }
 
-                onProgress(((frameIdx + 1).toFloat() / totalFrames.toFloat()).coerceIn(0f, 1f))
+                onProgress((frameIdx + 1).toFloat() / totalFrames.toFloat().coerceAtLeast(1f))
             }
 
-            val eosInputId = encoder.dequeueInputBuffer(10_000L)
-            if (eosInputId >= 0) {
-                encoder.queueInputBuffer(
-                    eosInputId,
-                    0,
-                    0,
-                    totalFrames * frameIntervalUs,
-                    MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                )
+            val eosBufferId = encoder.dequeueInputBuffer(10_000L)
+            if (eosBufferId >= 0) {
+                val endPtsUs = totalFrames * frameIntervalUs
+                encoder.queueInputBuffer(eosBufferId, 0, 0, endPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             }
 
-            drainEncoder(encoder, muxer, bufferInfo, endOfStream = true, currentTrack = muxerTrackIndex) { track, started ->
+            drainEncoder(encoder, muxer, bufferInfo, endOfStream = true, currentTrack = muxerTrackIndex, started = muxerStarted) { track, started ->
                 muxerTrackIndex = track
                 muxerStarted = started
             }
@@ -155,15 +182,22 @@ object VideoLutExporter {
             encoder.release()
             encoder = null
 
-            saveVideoFileToMovies(context, tempFile)
+            saveMp4ToGallery(context, tempFile, resolution)
         } catch (_: Exception) {
             false
         } finally {
-            try { muxer?.release() } catch (_: Exception) {}
-            try { encoder?.release() } catch (_: Exception) {}
+            try {
+                encoder?.stop()
+                encoder?.release()
+            } catch (_: Exception) {}
+            try {
+                muxer?.release()
+            } catch (_: Exception) {}
             retriever.release()
             extractor.release()
-            tempFile.delete()
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
         }
     }
 
@@ -173,29 +207,38 @@ object VideoLutExporter {
         bufferInfo: MediaCodec.BufferInfo,
         endOfStream: Boolean,
         currentTrack: Int,
-        onMuxerState: (Int, Boolean) -> Unit
+        started: Boolean,
+        onStateChanged: (Int, Boolean) -> Unit
     ) {
         var track = currentTrack
-        var started = track >= 0
+        var isStarted = started
         while (true) {
-            val outIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000L)
-            if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                if (!endOfStream) break
-            } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                track = muxer.addTrack(encoder.outputFormat)
-                muxer.start()
-                started = true
-                onMuxerState(track, started)
-            } else if (outIndex >= 0) {
-                val encodedData = encoder.getOutputBuffer(outIndex)
-                if (encodedData != null && bufferInfo.size > 0 && started) {
-                    encodedData.position(bufferInfo.offset)
-                    encodedData.limit(bufferInfo.offset + bufferInfo.size)
-                    muxer.writeSampleData(track, encodedData, bufferInfo)
+            val outIndex = encoder.dequeueOutputBuffer(bufferInfo, if (endOfStream) 10_000L else 0L)
+            when {
+                outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    if (!endOfStream) break
                 }
-                encoder.releaseOutputBuffer(outIndex, false)
-                if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                    break
+                outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    if (isStarted) throw IllegalStateException("Format berubah setelah muxer dimulai")
+                    track = muxer.addTrack(encoder.outputFormat)
+                    muxer.start()
+                    isStarted = true
+                    onStateChanged(track, isStarted)
+                }
+                outIndex >= 0 -> {
+                    val encodedData = encoder.getOutputBuffer(outIndex) ?: continue
+                    if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+                        bufferInfo.size = 0
+                    }
+                    if (bufferInfo.size > 0 && isStarted && track >= 0) {
+                        encodedData.position(bufferInfo.offset)
+                        encodedData.limit(bufferInfo.offset + bufferInfo.size)
+                        muxer.writeSampleData(track, encodedData, bufferInfo)
+                    }
+                    encoder.releaseOutputBuffer(outIndex, false)
+                    if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                        break
+                    }
                 }
             }
         }
@@ -205,16 +248,17 @@ object VideoLutExporter {
         val argb = IntArray(width * height)
         bitmap.getPixels(argb, 0, width, 0, 0, width, height)
         val ySize = width * height
-        val out = ByteArray(ySize + ySize / 2)
+        val uvSize = ySize / 2
+        val out = ByteArray(ySize + uvSize)
         var yIndex = 0
         var uvIndex = ySize
 
         for (j in 0 until height) {
             for (i in 0 until width) {
-                val c = argb[j * width + i]
-                val r = (c shr 16) and 0xFF
-                val g = (c shr 8) and 0xFF
-                val b = c and 0xFF
+                val pixel = argb[j * width + i]
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
 
                 val y = ((66 * r + 129 * g + 25 * b + 128) shr 8) + 16
                 out[yIndex++] = y.coerceIn(0, 255).toByte()
@@ -230,9 +274,13 @@ object VideoLutExporter {
         return out
     }
 
-    private fun saveVideoFileToMovies(context: Context, file: File): Boolean {
+    private fun saveMp4ToGallery(
+        context: Context,
+        sourceFile: File,
+        resolution: VideoExportResolution
+    ): Boolean {
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "LUT_VIDEO_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.DISPLAY_NAME, "LUT_${resolution.label.replace(" ", "_")}_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/LutCamera")
             put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -241,10 +289,10 @@ object VideoLutExporter {
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
             resolver.openOutputStream(uri)?.use { out ->
-                file.inputStream().use { input ->
+                FileInputStream(sourceFile).use { input ->
                     input.copyTo(out)
                 }
-            } ?: return false
+            }
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
