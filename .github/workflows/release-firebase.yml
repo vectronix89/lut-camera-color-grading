@@ -13,6 +13,8 @@ on:
 
 jobs:
   build-android-apk:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
