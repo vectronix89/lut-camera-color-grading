@@ -1,6 +1,8 @@
 package com.vectronix89.lutcamera.ui.screens
 
+import android.Manifest
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -28,9 +30,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -47,12 +52,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.vectronix89.lutcamera.R
 import com.vectronix89.lutcamera.lut.CubeLutData
 import com.vectronix89.lutcamera.lut.CubeLutParser
+import com.vectronix89.lutcamera.rendering.CameraXLiveLutView
 import com.vectronix89.lutcamera.rendering.PhotoLutProcessor
+import com.vectronix89.lutcamera.rendering.VideoLutExporter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,6 +70,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LutGradingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
     var originalBitmap by remember { mutableStateOf(createSampleGradientBitmap()) }
@@ -70,6 +80,9 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var intensity by remember { mutableFloatStateOf(0.85f) }
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
     var statusText by remember { mutableStateOf("Memuat Eterna Cinema...") }
+    var isLiveCamera by remember { mutableStateOf(false) }
+    var isExportingVideo by remember { mutableStateOf(false) }
+    var videoProgress by remember { mutableFloatStateOf(0f) }
 
     fun reprocess() {
         scope.launch {
@@ -96,6 +109,18 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         reprocess()
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            isLiveCamera = true
+            statusText = "Izin kamera diberikan. Mengaktifkan CameraX..."
+        } else {
+            isLiveCamera = false
+            statusText = "Izin kamera ditolak."
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -108,9 +133,40 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 if (bmp != null) {
+                    isLiveCamera = false
                     originalBitmap = bmp
                     statusText = "Foto galeri dimuat (${bmp.width}x${bmp.height})"
                     reprocess()
+                }
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null && !isExportingVideo) {
+            scope.launch {
+                isExportingVideo = true
+                videoProgress = 0f
+                statusText = "Mengekspor video dengan 3D LUT..."
+                val lutToUse = if (activePreset == "Original") null else activeLut
+                val ok = withContext(Dispatchers.IO) {
+                    VideoLutExporter.exportGradedVideoToGallery(
+                        context = context,
+                        sourceUri = uri,
+                        lut = lutToUse,
+                        intensity = intensity,
+                        onProgress = { pct ->
+                            scope.launch(Dispatchers.Main) { videoProgress = pct }
+                        }
+                    )
+                }
+                isExportingVideo = false
+                statusText = if (ok) {
+                    "Video hasil LUT disimpan ke Movies/LutCamera"
+                } else {
+                    "Gagal mengekspor video."
                 }
             }
         }
@@ -147,18 +203,68 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     ) {
         Text("LUT Color Grading", style = MaterialTheme.typography.headlineSmall)
 
-        BeforeAfterSplitBox(
-            beforeBitmap = originalBitmap,
-            afterBitmap = gradedBitmap,
-            splitRatio = splitRatio,
-            onSplitChange = { splitRatio = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(300.dp)
-                .clip(RoundedCornerShape(16.dp))
-        )
+        if (isLiveCamera) {
+            CameraXLiveLutView(
+                lifecycleOwner = lifecycleOwner,
+                lut = if (activePreset == "Original") null else activeLut,
+                intensity = intensity,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                onStatusChanged = { statusText = it }
+            )
+        } else {
+            BeforeAfterSplitBox(
+                beforeBitmap = originalBitmap,
+                afterBitmap = gradedBitmap,
+                splitRatio = splitRatio,
+                onSplitChange = { splitRatio = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Live Camera (CameraX + GL 3D LUT)")
+            Switch(
+                checked = isLiveCamera,
+                onCheckedChange = { wantLive ->
+                    if (!wantLive) {
+                        isLiveCamera = false
+                        reprocess()
+                    } else {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            isLiveCamera = true
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                }
+            )
+        }
 
         Text(statusText, style = MaterialTheme.typography.bodySmall)
+
+        if (isExportingVideo) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LinearProgressIndicator(progress = { videoProgress }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    String.format(Locale.US, "Export video: %.0f%%", videoProgress * 100f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
 
         Column {
             Row(
@@ -234,6 +340,14 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             ) {
                 Text("Simpan Foto")
             }
+        }
+
+        OutlinedButton(
+            onClick = { videoPicker.launch("video/*") },
+            enabled = !isExportingVideo,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Export Video (.mp4)")
         }
     }
 }

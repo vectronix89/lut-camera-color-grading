@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		110000080000000000000001 /* LiveCameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000090000000000000001 /* LiveCameraManager.swift */; };
+		110000090000000000000001 /* VideoLutExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000A0000000000000001 /* VideoLutExporter.swift */; };
 		110000010000000000000001 /* LutCameraIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000010000000000000001 /* LutCameraIOSApp.swift */; };
 		110000020000000000000001 /* CubeLutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000020000000000000001 /* CubeLutParser.swift */; };
 		110000030000000000000001 /* MetalLutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000030000000000000001 /* MetalLutEngine.swift */; };
@@ -17,6 +19,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		120000090000000000000001 /* LiveCameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCameraManager.swift; sourceTree = "<group>"; };
+		1200000A0000000000000001 /* VideoLutExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLutExporter.swift; sourceTree = "<group>"; };
 		100000010000000000000001 /* LutCameraIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LutCameraIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		120000010000000000000001 /* LutCameraIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LutCameraIOSApp.swift; sourceTree = "<group>"; };
 		120000020000000000000001 /* CubeLutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeLutParser.swift; sourceTree = "<group>"; };
@@ -73,6 +77,8 @@
 			children = (
 				120000020000000000000001 /* CubeLutParser.swift */,
 				120000030000000000000001 /* MetalLutEngine.swift */,
+				120000090000000000000001 /* LiveCameraManager.swift */,
+				1200000A0000000000000001 /* VideoLutExporter.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -177,6 +183,8 @@
 				110000010000000000000001 /* LutCameraIOSApp.swift in Sources */,
 				110000020000000000000001 /* CubeLutParser.swift in Sources */,
 				110000030000000000000001 /* MetalLutEngine.swift in Sources */,
+				110000080000000000000001 /* LiveCameraManager.swift in Sources */,
+				110000090000000000000001 /* VideoLutExporter.swift in Sources */,
 				110000040000000000000001 /* LutShaders.metal in Sources */,
 				110000050000000000000001 /* BundledLutProvider.swift in Sources */,
 				110000060000000000000001 /* LutGradingView.swift in Sources */,

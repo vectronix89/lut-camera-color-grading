@@ -67,6 +67,82 @@ final class MetalLutEngine {
         return texture
     }
 
+    func renderToTexture(
+        sourceTexture: MTLTexture,
+        lutTexture: MTLTexture?,
+        lutSize: Int,
+        intensity: Float,
+        destinationTexture: MTLTexture
+    ) {
+        let passDesc = MTLRenderPassDescriptor()
+        passDesc.colorAttachments[0].texture = destinationTexture
+        passDesc.colorAttachments[0].loadAction = .dontCare
+        passDesc.colorAttachments[0].storeAction = .store
+
+        guard let cmdBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = cmdBuffer.makeRenderCommandEncoder(descriptor: passDesc) else {
+            return
+        }
+
+        var uniforms = LutUniforms(
+            intensity: lutTexture == nil ? 0.0 : intensity,
+            lutSize: Float(lutSize)
+        )
+
+        encoder.setRenderPipelineState(pipelineState)
+        encoder.setFragmentTexture(sourceTexture, index: 0)
+        encoder.setFragmentTexture(lutTexture ?? makeFallback3DTexture(), index: 1)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LutUniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+
+        cmdBuffer.commit()
+        cmdBuffer.waitUntilCompleted()
+    }
+
+    func renderToDrawable(
+        sourceTexture: MTLTexture,
+        lutTexture: MTLTexture?,
+        lutSize: Int,
+        intensity: Float,
+        drawable: CAMetalDrawable,
+        viewSize: CGSize
+    ) {
+        let passDesc = MTLRenderPassDescriptor()
+        passDesc.colorAttachments[0].texture = drawable.texture
+        passDesc.colorAttachments[0].loadAction = .clear
+        passDesc.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        passDesc.colorAttachments[0].storeAction = .store
+
+        guard let cmdBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = cmdBuffer.makeRenderCommandEncoder(descriptor: passDesc) else {
+            return
+        }
+
+        var uniforms = LutUniforms(
+            intensity: lutTexture == nil ? 0.0 : intensity,
+            lutSize: Float(lutSize)
+        )
+
+        encoder.setViewport(MTLViewport(
+            originX: 0,
+            originY: 0,
+            width: Double(max(viewSize.width, 1)),
+            height: Double(max(viewSize.height, 1)),
+            znear: 0,
+            zfar: 1
+        ))
+        encoder.setRenderPipelineState(pipelineState)
+        encoder.setFragmentTexture(sourceTexture, index: 0)
+        encoder.setFragmentTexture(lutTexture ?? makeFallback3DTexture(), index: 1)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LutUniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+
+        cmdBuffer.present(drawable)
+        cmdBuffer.commit()
+    }
+
     func apply(lutTexture: MTLTexture?, lutSize: Int, intensity: Float, to image: UIImage) -> UIImage? {
         let normalizedImage = image.normalizedOrientation()
         guard let cgImage = normalizedImage.cgImage else { return image }
@@ -88,30 +164,13 @@ final class MetalLutEngine {
         outDesc.usage = [.renderTarget, .shaderRead]
         guard let outTexture = device.makeTexture(descriptor: outDesc) else { return image }
 
-        let passDesc = MTLRenderPassDescriptor()
-        passDesc.colorAttachments[0].texture = outTexture
-        passDesc.colorAttachments[0].loadAction = .dontCare
-        passDesc.colorAttachments[0].storeAction = .store
-
-        guard let cmdBuffer = commandQueue.makeCommandBuffer(),
-              let encoder = cmdBuffer.makeRenderCommandEncoder(descriptor: passDesc) else {
-            return image
-        }
-
-        var uniforms = LutUniforms(
-            intensity: lutTexture == nil ? 0.0 : intensity,
-            lutSize: Float(lutSize)
+        renderToTexture(
+            sourceTexture: srcTexture,
+            lutTexture: lutTexture,
+            lutSize: lutSize,
+            intensity: intensity,
+            destinationTexture: outTexture
         )
-
-        encoder.setRenderPipelineState(pipelineState)
-        encoder.setFragmentTexture(srcTexture, index: 0)
-        encoder.setFragmentTexture(lutTexture ?? makeFallback3DTexture(), index: 1)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LutUniforms>.stride, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-
-        cmdBuffer.commit()
-        cmdBuffer.waitUntilCompleted()
 
         guard let ciImage = CIImage(mtlTexture: outTexture, options: [.colorSpace: CGColorSpaceCreateDeviceRGB()]) else {
             return image

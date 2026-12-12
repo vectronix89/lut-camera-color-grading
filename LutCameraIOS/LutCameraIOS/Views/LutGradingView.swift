@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct LutGradingView: View {
     @State private var selectedItem: PhotosPickerItem?
+    @State private var selectedVideoItem: PhotosPickerItem?
     @State private var originalImage: UIImage = LutGradingView.makeSampleGradientImage()
     @State private var gradedImage: UIImage = LutGradingView.makeSampleGradientImage()
 
@@ -13,8 +14,12 @@ struct LutGradingView: View {
     @State private var splitRatio: CGFloat = 0.5
     @State private var statusMessage: String = "Memuat preset Eterna Cinema..."
     @State private var isImportingCube: Bool = false
+    @State private var isLiveCameraMode: Bool = false
+    @State private var isExportingVideo: Bool = false
+    @State private var exportProgress: Float = 0.0
 
     @State private var engine = MetalLutEngine()
+    @StateObject private var cameraManager = LiveCameraManager()
     @State private var activeLutTexture: MTLTexture?
     @State private var activeLutSize: Int = 33
 
@@ -22,22 +27,58 @@ struct LutGradingView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    BeforeAfterSplitCanvas(
-                        beforeImage: originalImage,
-                        afterImage: gradedImage,
-                        splitRatio: $splitRatio
-                    )
-                    .frame(height: 320)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                    )
+                    if isLiveCameraMode {
+                        LiveCameraMetalPreview(
+                            engine: engine,
+                            lutTexture: activePresetName == "Original" ? nil : activeLutTexture,
+                            lutSize: activeLutSize,
+                            intensity: Float(intensity),
+                            cameraManager: cameraManager
+                        )
+                        .frame(height: 320)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                        )
+                    } else {
+                        BeforeAfterSplitCanvas(
+                            beforeImage: originalImage,
+                            afterImage: gradedImage,
+                            splitRatio: $splitRatio
+                        )
+                        .frame(height: 320)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                        )
+                    }
+
+                    HStack {
+                        Toggle("Live Camera (Metal)", isOn: $isLiveCameraMode)
+                            .onChange(of: isLiveCameraMode) { enabled in
+                                if enabled {
+                                    cameraManager.requestAndStart()
+                                } else {
+                                    cameraManager.stop()
+                                    renderCurrentImage()
+                                }
+                            }
+                    }
 
                     Text(statusMessage)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if isExportingVideo {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: Double(exportProgress))
+                            Text(String(format: "Mengekspor video... %.0f%%", exportProgress * 100))
+                                .font(.caption.monospacedDigit())
+                        }
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -94,6 +135,13 @@ struct LutGradingView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     }
+
+                    PhotosPicker(selection: $selectedVideoItem, matching: .videos) {
+                        Label("Export Video (.mp4)", systemImage: "film.stack")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isExportingVideo)
                 }
                 .padding()
             }
@@ -101,14 +149,31 @@ struct LutGradingView: View {
             .onAppear {
                 loadBundledEterna()
             }
+            .onDisappear {
+                cameraManager.stop()
+            }
             .onChange(of: selectedItem) { newItem in
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self),
                        let loaded = UIImage(data: data) {
+                        isLiveCameraMode = false
+                        cameraManager.stop()
                         originalImage = loaded
                         renderCurrentImage()
                         statusMessage = "Foto galeri dimuat (\(Int(loaded.size.width))x\(Int(loaded.size.height)))."
+                    }
+                }
+            }
+            .onChange(of: selectedVideoItem) { newVideo in
+                guard let newVideo else { return }
+                Task {
+                    do {
+                        if let picked = try await newVideo.loadTransferable(type: PickedVideoMovie.self) {
+                            exportVideoWithLut(sourceURL: picked.url)
+                        }
+                    } catch {
+                        statusMessage = "Gagal memuat video: \(error.localizedDescription)"
                     }
                 }
             }
@@ -126,6 +191,40 @@ struct LutGradingView: View {
                 }
             }
         }
+    }
+
+    private func exportVideoWithLut(sourceURL: URL) {
+        isExportingVideo = true
+        exportProgress = 0.0
+        statusMessage = "Memproses video dengan 3D LUT..."
+
+        let lutTex = activePresetName == "Original" ? nil : activeLutTexture
+        VideoLutExporter.exportVideo(
+            sourceURL: sourceURL,
+            engine: engine,
+            lutTexture: lutTex,
+            lutSize: activeLutSize,
+            intensity: Float(intensity),
+            progressHandler: { pct in
+                exportProgress = pct
+            },
+            completion: { result in
+                switch result {
+                case .success(let exportedURL):
+                    VideoLutExporter.saveVideoToLibrary(fileURL: exportedURL) { saved, errMsg in
+                        isExportingVideo = false
+                        if saved {
+                            statusMessage = "Video hasil LUT tersimpan ke Photos."
+                        } else {
+                            statusMessage = "Video selesai di-render tetapi gagal simpan ke Photos: \(errMsg ?? "-")"
+                        }
+                    }
+                case .failure(let err):
+                    isExportingVideo = false
+                    statusMessage = "Export video gagal: \(err.localizedDescription)"
+                }
+            }
+        )
     }
 
     private func loadBundledEterna() {
@@ -211,6 +310,21 @@ struct LutGradingView: View {
                     options: []
                 )
             }
+        }
+    }
+}
+
+private struct PickedVideoMovie: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let copyURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Picked_\(UUID().uuidString)_\(received.file.lastPathComponent)")
+            try? FileManager.default.removeItem(at: copyURL)
+            try FileManager.default.copyItem(at: received.file, to: copyURL)
+            return Self(url: copyURL)
         }
     }
 }
