@@ -4,10 +4,11 @@ object GlShaders {
     const val VERTEX_SHADER = """#version 300 es
 layout(location = 0) in vec4 aPosition;
 layout(location = 1) in vec2 aTexCoord;
+uniform mat4 uTexMatrix;
 out vec2 vTexCoord;
 void main() {
     gl_Position = aPosition;
-    vTexCoord = aTexCoord;
+    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
 }
 """
 
@@ -15,21 +16,21 @@ void main() {
 precision mediump float;
 in vec2 vTexCoord;
 uniform sampler2D uSourceTexture;
-uniform mediump sampler3D uLutTexture;
-uniform float uLutSize;
-uniform float uIntensity;
+uniform mediump sampler3D ulutTexture;
+uniform float ulutSize;
+uniform float uintensity;
 out vec4 fragColor;
 void main() {
     vec3 baseRgb = texture(uSourceTexture, vTexCoord).rgb;
-    if (uLutSize <= 1.0 || uIntensity <= 0.0001) {
+    if (ulutSize <= 1.0 || uintensity <= 0.0001) {
         fragColor = vec4(baseRgb, 1.0);
         return;
     }
-    float scale = (uLutSize - 1.0) / uLutSize;
-    float offset = 0.5 / uLutSize;
+    float scale = (ulutSize - 1.0) / ulutSize;
+    float offset = 0.5 / ulutSize;
     vec3 lutCoord = clamp(baseRgb, 0.0, 1.0) * scale + offset;
-    vec3 gradedRgb = texture(uLutTexture, lutCoord).rgb;
-    fragColor = vec4(mix(baseRgb, gradedRgb, clamp(uIntensity, 0.0, 1.0)), 1.0);
+    vec3 gradedRgb = texture(ulutTexture, lutCoord).rgb;
+    fragColor = vec4(mix(baseRgb, gradedRgb, clamp(uintensity, 0.0, 1.0)), 1.0);
 }
 """
 
@@ -38,21 +39,21 @@ void main() {
 precision mediump float;
 in vec2 vTexCoord;
 uniform samplerExternalOES uCameraTex;
-uniform mediump sampler3D uLutTexture;
-uniform float uLutSize;
-uniform float uIntensity;
+uniform mediump sampler3D ulutTexture;
+uniform float ulutSize;
+uniform float uintensity;
 out vec4 fragColor;
 void main() {
     vec3 baseRgb = texture(uCameraTex, vTexCoord).rgb;
-    if (uLutSize <= 1.0 || uIntensity <= 0.0001) {
+    if (ulutSize <= 1.0 || uintensity <= 0.0001) {
         fragColor = vec4(baseRgb, 1.0);
         return;
     }
-    float scale = (uLutSize - 1.0) / uLutSize;
-    float offset = 0.5 / uLutSize;
+    float scale = (ulutSize - 1.0) / ulutSize;
+    float offset = 0.5 / ulutSize;
     vec3 lutCoord = clamp(baseRgb, 0.0, 1.0) * scale + offset;
-    vec3 gradedRgb = texture(uLutTexture, lutCoord).rgb;
-    fragColor = vec4(mix(baseRgb, gradedRgb, clamp(uIntensity, 0.0, 1.0)), 1.0);
+    vec3 gradedRgb = texture(ulutTexture, lutCoord).rgb;
+    fragColor = vec4(mix(baseRgb, gradedRgb, clamp(uintensity, 0.0, 1.0)), 1.0);
 }
 """
 }

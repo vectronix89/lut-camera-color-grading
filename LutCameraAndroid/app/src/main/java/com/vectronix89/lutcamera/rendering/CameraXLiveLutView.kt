@@ -6,7 +6,9 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.opengl.Matrix
 import android.view.Surface
+import android.view.WindowManager
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -15,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -28,7 +31,7 @@ import javax.microedition.khronos.opengles.GL10
 
 @Composable
 fun CameraXLiveLutView(
-    lifecycleOwner: LifecycleOwner,
+    lifecycleOwner: LifecycleOwner = LocalLifecycleOwner.current,
     lut: CubeLutData?,
     intensity: Float,
     modifier: Modifier = Modifier,
@@ -39,7 +42,7 @@ fun CameraXLiveLutView(
 
     DisposableEffect(lut, intensity) {
         renderer.updateLut(lut, intensity)
-        onDispose {}
+        onDispose { }
     }
 
     DisposableEffect(Unit) {
@@ -58,7 +61,7 @@ fun CameraXLiveLutView(
             }
         },
         update = { glView ->
-            renderer.attachGlView(glView)
+            renderer.attachGlSurfaceView(glView)
         }
     )
 }
@@ -84,6 +87,8 @@ private class CameraLutGlRenderer(
     private var glSurfaceView: GLSurfaceView? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private val transformMatrix = FloatArray(16)
+    private val portraitTexMatrix = FloatArray(16)
+    private val finalTexMatrix = FloatArray(16)
 
     private val quadCoords = floatArrayOf(
         -1f, -1f, 0f, 1f,
@@ -91,14 +96,22 @@ private class CameraLutGlRenderer(
         -1f,  1f, 0f, 1f,
          1f,  1f, 0f, 1f
     )
+
     private val texCoords = floatArrayOf(
-        0f, 1f,
-        1f, 1f,
         0f, 0f,
-        1f, 0f
+        1f, 0f,
+        0f, 1f,
+        1f, 1f
     )
+
     private val posBuffer: FloatBuffer = makeFloatBuffer(quadCoords)
     private val texBuffer: FloatBuffer = makeFloatBuffer(texCoords)
+
+    init {
+        Matrix.setIdentityM(transformMatrix, 0)
+        Matrix.setIdentityM(portraitTexMatrix, 0)
+        Matrix.setIdentityM(finalTexMatrix, 0)
+    }
 
     fun updateLut(lut: CubeLutData?, intensity: Float) {
         pendingLut = lut
@@ -106,7 +119,7 @@ private class CameraLutGlRenderer(
         lutDirty = true
     }
 
-    fun attachGlView(view: GLSurfaceView) {
+    fun attachGlSurfaceView(view: GLSurfaceView) {
         glSurfaceView = view
     }
 
@@ -140,12 +153,20 @@ private class CameraLutGlRenderer(
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
+        Matrix.setIdentityM(portraitTexMatrix, 0)
+        if (height >= width) {
+            Matrix.translateM(portraitTexMatrix, 0, 0.5f, 0.5f, 0f)
+            Matrix.rotateM(portraitTexMatrix, 0, -90f, 0f, 0f, 1f)
+            Matrix.scaleM(portraitTexMatrix, 0, -1f, 1f, 1f)
+            Matrix.translateM(portraitTexMatrix, 0, -0.5f, -0.5f, 0f)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
         val st = surfaceTexture ?: return
         st.updateTexImage()
         st.getTransformMatrix(transformMatrix)
+        Matrix.multiplyMM(finalTexMatrix, 0, transformMatrix, 0, portraitTexMatrix, 0)
 
         if (lutDirty) {
             uploadLutTexture3D(pendingLut)
@@ -154,6 +175,11 @@ private class CameraLutGlRenderer(
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(programId)
+
+        val texMatrixLoc = GLES20.glGetUniformLocation(programId, "uTexMatrix")
+        if (texMatrixLoc >= 0) {
+            GLES20.glUniformMatrix4fv(texMatrixLoc, 1, false, finalTexMatrix, 0)
+        }
 
         val posLoc = GLES20.glGetAttribLocation(programId, "aPosition")
         val texLoc = GLES20.glGetAttribLocation(programId, "aTexCoord")
@@ -168,10 +194,10 @@ private class CameraLutGlRenderer(
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lutTexture3DId)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(programId, "uLutTexture"), 1)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programId, "ulutTexture"), 1)
 
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(programId, "uLutSize"), activeLutSize.toFloat())
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(programId, "uIntensity"), pendingIntensity)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(programId, "ulutSize"), activeLutSize.toFloat())
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(programId, "uintensity"), pendingIntensity)
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
@@ -209,20 +235,31 @@ private class CameraLutGlRenderer(
         lut.rgbBuffer.position(0)
     }
 
+    @Suppress("DEPRECATION")
     private fun bindCameraX(st: SurfaceTexture) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             try {
                 val provider = future.get()
                 cameraProvider = provider
-                val preview = Preview.Builder().build().also { p ->
-                    p.setSurfaceProvider { request ->
-                        val res = request.resolution
-                        st.setDefaultBufferSize(res.width, res.height)
-                        val surface = Surface(st)
-                        request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {}
+                val rotation = (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+                    ?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                val preview = Preview.Builder()
+                    .setTargetRotation(rotation)
+                    .build()
+                    .also { p ->
+                        p.setSurfaceProvider { request ->
+                            val res = request.resolution
+                            val isPortrait = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
+                            val bufW = if (isPortrait && res.width > res.height) res.height else res.width
+                            val bufH = if (isPortrait && res.width > res.height) res.width else res.height
+                            st.setDefaultBufferSize(bufW, bufH)
+                            val surface = Surface(st)
+                            request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
+                                surface.release()
+                            }
+                        }
                     }
-                }
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
                 onStatusChanged("CameraX Live 3D LUT aktif.")
@@ -233,11 +270,11 @@ private class CameraLutGlRenderer(
     }
 
     private fun buildProgram(vertexSrc: String, fragmentSrc: String): Int {
-        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
-        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
+        val vShader = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
+        val fShader = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
         return GLES20.glCreateProgram().also { prog ->
-            GLES20.glAttachShader(prog, vs)
-            GLES20.glAttachShader(prog, fs)
+            GLES20.glAttachShader(prog, vShader)
+            GLES20.glAttachShader(prog, fShader)
             GLES20.glLinkProgram(prog)
         }
     }

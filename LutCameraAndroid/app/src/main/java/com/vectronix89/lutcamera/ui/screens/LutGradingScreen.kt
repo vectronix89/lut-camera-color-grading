@@ -412,6 +412,17 @@ private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
 }
 
 private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap): Boolean {
+    val argbBitmap = if (bitmap.config == Bitmap.Config.ARGB_8888) {
+        bitmap
+    } else {
+        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+    }
+    val orientedBitmap = if (argbBitmap.width > argbBitmap.height) {
+        val rotMatrix = android.graphics.Matrix().apply { postRotate(90f) }
+        Bitmap.createBitmap(argbBitmap, 0, 0, argbBitmap.width, argbBitmap.height, rotMatrix, true)
+    } else {
+        argbBitmap
+    }
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "LUT_${System.currentTimeMillis()}.jpg")
         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -422,7 +433,13 @@ private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
     return try {
         resolver.openOutputStream(uri)?.use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            orientedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        }
+        if (orientedBitmap !== bitmap && orientedBitmap !== argbBitmap) {
+            orientedBitmap.recycle()
+        }
+        if (argbBitmap !== bitmap) {
+            argbBitmap.recycle()
         }
         values.clear()
         values.put(MediaStore.Images.Media.IS_PENDING, 0)
