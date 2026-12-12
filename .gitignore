@@ -1,31 +1,11 @@
-# OS & Editor
-.DS_Store
-Thumbs.db
-*.swp
-*~
-.idea/
-*.iml
-local.properties
-
-# Android / Gradle
-LutCameraAndroid/.gradle/
-LutCameraAndroid/build/
-LutCameraAndroid/**/build/
-.gradle/
+# Build & IDE artifacts
 build/
-
-# iOS / Xcode
-LutCameraIOS/build/
-LutCameraIOS/DerivedData/
+.DS_Store
 *.xcworkspace/xcuserdata/
-*.xcodeproj/xcuserdata/
-*.xcodeproj/project.xcworkspace/xcshareddata/IDEPreferences.plist
-
-# Python & Local Temp
-__pycache__/
-*.py[cod]
-.pytest_cache/
-*.egg-info/
-.venv/
-venv/
-*.tmp
+*.xcuserdatad/
+.gradle/
+local.properties
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/

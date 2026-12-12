@@ -15,6 +15,7 @@ GPU-first 3D LUT (`.cube`) and color preset camera & grading app for photos and 
 - [System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
 - [iOS & Android Setup (`docs/IOS_ANDROID_SETUP.md`)](docs/IOS_ANDROID_SETUP.md)
 - [Release Checklist (`docs/RELEASE_CHECKLIST.md`)](docs/RELEASE_CHECKLIST.md)
+- [IPA, APK & Firebase App Distribution (`docs/FIREBASE_DISTRIBUTION.md`)](docs/FIREBASE_DISTRIBUTION.md)
 
 ---
 
