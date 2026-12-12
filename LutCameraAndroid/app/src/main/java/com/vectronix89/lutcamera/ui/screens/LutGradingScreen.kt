@@ -302,11 +302,25 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             FilterChip(
                 selected = activePreset == "Eterna Cinema",
                 onClick = {
+                    val loaded = context.resources.openRawResource(R.raw.eterna_sample_33).use { CubeLutParser.parse(it) }
+                    activeLut = loaded
                     activePreset = "Eterna Cinema"
                     statusText = "Preset aktif: Eterna Cinema"
                     reprocess()
                 },
                 label = { Text("Eterna Cinema") }
+            )
+            FilterChip(
+                selected = activePreset == "Classic Chrome",
+                onClick = {
+                    val loaded = context.resources.openRawResource(R.raw.classic_chrome_33).use { CubeLutParser.parse(it) }
+                    activeLut = loaded
+                    activePreset = "Classic Chrome"
+                    intensity = 0.80f
+                    statusText = "Preset aktif: Classic Chrome"
+                    reprocess()
+                },
+                label = { Text("Classic Chrome") }
             )
             OutlinedButton(onClick = { cubePicker.launch(arrayOf("*/*")) }) {
                 Text("Load .cube")

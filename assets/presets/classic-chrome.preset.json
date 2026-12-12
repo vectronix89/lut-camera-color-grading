@@ -1,0 +1,26 @@
+{
+  "id": "classic-chrome-editorial",
+  "name": "Classic Chrome",
+  "version": 1,
+  "color_space_input": "rec709_srgb",
+  "lut_size": 33,
+  "default_intensity": 0.8,
+  "parameters": {
+    "exposure_ev": 0.0,
+    "contrast": 1.04,
+    "saturation": 0.76,
+    "black_lift": 0.022,
+    "highlight_rolloff": 0.72,
+    "shadow_tint_rgb": [
+      0.008,
+      -0.002,
+      0.006
+    ],
+    "highlight_tint_rgb": [
+      0.014,
+      0.004,
+      -0.012
+    ]
+  },
+  "lut_file": "classic_chrome_33.cube"
+}

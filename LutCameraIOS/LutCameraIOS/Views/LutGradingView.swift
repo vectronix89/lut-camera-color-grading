@@ -111,6 +111,12 @@ struct LutGradingView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(activePresetName == "Eterna Cinema" ? .accentColor : .gray)
 
+                            Button("Classic Chrome") {
+                                loadBundledClassicChrome()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(activePresetName == "Classic Chrome" ? .accentColor : .gray)
+
                             Button {
                                 isImportingCube = true
                             } label: {
@@ -225,6 +231,24 @@ struct LutGradingView: View {
                 }
             }
         )
+    }
+
+    private func loadBundledClassicChrome() {
+        guard let url = BundledLutProvider.classicChromeCubeURL() else {
+            statusMessage = "Resource classic_chrome_33.cube tidak ditemukan di bundle."
+            return
+        }
+        do {
+            let parsed = try CubeLutParser.parse(url: url)
+            activePresetName = "Classic Chrome"
+            intensity = 0.80
+            activeLutSize = parsed.size
+            activeLutTexture = engine?.makeLutTexture(from: parsed)
+            renderCurrentImage()
+            statusMessage = "Preset aktif: \(parsed.title) (\(parsed.size)^3)"
+        } catch {
+            statusMessage = "Error LUT: \(error.localizedDescription)"
+        }
     }
 
     private func loadBundledEterna() {

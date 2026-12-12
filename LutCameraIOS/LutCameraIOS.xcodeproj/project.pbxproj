@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1100000A0000000000000001 /* classic_chrome_33.cube in Resources */ = {isa = PBXBuildFile; fileRef = 1200000B0000000000000001 /* classic_chrome_33.cube */; };
 		110000080000000000000001 /* LiveCameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000090000000000000001 /* LiveCameraManager.swift */; };
 		110000090000000000000001 /* VideoLutExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000A0000000000000001 /* VideoLutExporter.swift */; };
 		110000010000000000000001 /* LutCameraIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000010000000000000001 /* LutCameraIOSApp.swift */; };
@@ -19,6 +20,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		1200000B0000000000000001 /* classic_chrome_33.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = classic_chrome_33.cube; sourceTree = "<group>"; };
 		120000090000000000000001 /* LiveCameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCameraManager.swift; sourceTree = "<group>"; };
 		1200000A0000000000000001 /* VideoLutExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLutExporter.swift; sourceTree = "<group>"; };
 		100000010000000000000001 /* LutCameraIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LutCameraIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -112,6 +114,7 @@
 			isa = PBXGroup;
 			children = (
 				120000070000000000000001 /* eterna_sample_33.cube */,
+				1200000B0000000000000001 /* classic_chrome_33.cube */,
 			);
 			path = SampleLuts;
 			sourceTree = "<group>";
@@ -170,6 +173,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				110000070000000000000001 /* eterna_sample_33.cube in Resources */,
+				1100000A0000000000000001 /* classic_chrome_33.cube in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
