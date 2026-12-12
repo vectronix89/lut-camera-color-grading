@@ -1,12 +1,18 @@
-# Panduan Setup Proyek — Xcode & Android Studio
+# IDE Setup Guide — Xcode & Android Studio
 
 ## 1. Xcode (`LutCameraIOS`)
-- Buka `LutCameraIOS/LutCameraIOS.xcodeproj`.
-- `IPHONEOS_DEPLOYMENT_TARGET = 16.0`.
-- `Info.plist` sudah memuat `NSCameraUsageDescription` dan `NSPhotoLibraryAddUsageDescription`.
-- Resource `eterna_sample_33.cube` otomatis ikut ter-bundle dari `Resources/SampleLuts/`.
+- Open `LutCameraIOS/LutCameraIOS.xcodeproj`.
+- Deployment target is `iOS 16.0`.
+- `Info.plist` includes `NSCameraUsageDescription`, `NSPhotoLibraryAddUsageDescription`, and `NSPhotoLibraryUsageDescription`.
+- Bundled LUTs (`eterna_sample_33.cube` and `classic_chrome_33.cube`) are included from `Resources/SampleLuts/`.
 
 ## 2. Android Studio (`LutCameraAndroid`)
-- Buka folder `LutCameraAndroid/` di Android Studio.
-- `minSdk = 29`, `compileSdk = 35`, `targetSdk = 35`, Java 17, Kotlin 2.0.21 + Compose Compiler plugin.
-- Resource `eterna_sample_33.cube` tersedia di `app/src/main/res/raw/eterna_sample_33.cube`.
+- Open `LutCameraAndroid/` in Android Studio.
+- Configured with `minSdk = 29`, `compileSdk = 35`, `targetSdk = 35`, Java 17, Kotlin `2.0.21`, Compose compiler plugin, and CameraX `1.4.1`.
+- Bundled LUTs (`eterna_sample_33.cube` and `classic_chrome_33.cube`) are placed in `app/src/main/res/raw/`.
+
+---
+
+## Ringkasan Bahasa Indonesia
+
+Buka `LutCameraIOS/LutCameraIOS.xcodeproj` di Xcode (`iOS 16.0+`) dan folder `LutCameraAndroid/` di Android Studio (`minSdk = 29`, `compileSdk = 35`, Kotlin `2.0.21`, CameraX `1.4.1`). File LUT sampel tersedia di `Resources/SampleLuts/` (iOS) dan `app/src/main/res/raw/` (Android).
