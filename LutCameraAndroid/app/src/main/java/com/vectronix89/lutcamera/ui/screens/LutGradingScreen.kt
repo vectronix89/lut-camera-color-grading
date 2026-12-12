@@ -32,6 +32,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -67,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LutGradingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -83,6 +90,8 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var isLiveCamera by remember { mutableStateOf(false) }
     var isExportingVideo by remember { mutableStateOf(false) }
     var videoProgress by remember { mutableFloatStateOf(0f) }
+    var selectedResolution by remember { mutableStateOf(VideoExportResolution.RES_1080P) }
+    var isResolutionMenuExpanded by remember { mutableStateOf(false) }
 
     fun reprocess() {
         scope.launch {
@@ -227,105 +236,40 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Live Camera (CameraX + GL 3D LUT)")
-            Switch(
-                checked = isLiveCamera,
-                onCheckedChange = { wantLive ->
-                    if (!wantLive) {
-                        isLiveCamera = false
-                        reprocess()
-                    } else {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.CAMERA
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            isLiveCamera = true
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
+            ExposedDropdownMenuBox(
+                expanded = isResolutionMenuExpanded,
+                onExpandedChange = { expanded ->
+                    if (!isExportingVideo) isResolutionMenuExpanded = expanded
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = "Resolusi Export: ${selectedResolution.label}",
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = !isExportingVideo,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = isResolutionMenuExpanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = isResolutionMenuExpanded,
+                    onDismissRequest = { isResolutionMenuExpanded = false }
+                ) {
+                    VideoExportResolution.entries.forEach { res ->
+                        DropdownMenuItem(
+                            text = { Text(res.label) },
+                            onClick = {
+                                selectedResolution = res
+                                isResolutionMenuExpanded = false
+                            }
+                        )
                     }
                 }
-            )
-        }
-
-        Text(statusText, style = MaterialTheme.typography.bodySmall)
-
-        if (isExportingVideo) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LinearProgressIndicator(progress = { videoProgress }, modifier = Modifier.fillMaxWidth())
-                Text(
-                    String.format(Locale.US, "Export video: %.0f%%", videoProgress * 100f),
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
-        }
-
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("LUT Intensity")
-                Text(String.format(Locale.US, "%.0f%%", intensity * 100f))
-            }
-            Slider(
-                value = intensity,
-                onValueChange = {
-                    intensity = it
-                    reprocess()
-                },
-                valueRange = 0f..1f
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = activePreset == "Original",
-                onClick = {
-                    activePreset = "Original"
-                    statusText = "Menampilkan gambar asli."
-                    reprocess()
-                },
-                label = { Text("Original") }
-            )
-            FilterChip(
-                selected = activePreset == "Eterna Cinema",
-                onClick = {
-                    val loaded = context.resources.openRawResource(R.raw.eterna_sample_33).use { CubeLutParser.parse(it) }
-                    activeLut = loaded
-                    activePreset = "Eterna Cinema"
-                    statusText = "Preset aktif: Eterna Cinema"
-                    reprocess()
-                },
-                label = { Text("Eterna Cinema") }
-            )
-            FilterChip(
-                selected = activePreset == "Classic Chrome",
-                onClick = {
-                    val loaded = context.resources.openRawResource(R.raw.classic_chrome_33).use { CubeLutParser.parse(it) }
-                    activeLut = loaded
-                    activePreset = "Classic Chrome"
-                    intensity = 0.80f
-                    statusText = "Preset aktif: Classic Chrome"
-                    reprocess()
-                },
-                label = { Text("Classic Chrome") }
-            )
-            OutlinedButton(onClick = { cubePicker.launch(arrayOf("*/*")) }) {
-                Text("Load .cube")
-            }
-        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
