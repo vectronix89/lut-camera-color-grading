@@ -1,5 +1,7 @@
 package com.vectronix89.lutcamera.ui.screens
 
+import com.vectronix89.lutcamera.rendering.VideoExportResolution
+
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
@@ -259,9 +261,9 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                     expanded = isResolutionMenuExpanded,
                     onDismissRequest = { isResolutionMenuExpanded = false }
                 ) {
-                    VideoExportResolution.entries.forEach { res ->
+                    VideoExportResolution.entries.forEach { res: VideoExportResolution ->
                         DropdownMenuItem(
-                            text = { Text(res.label) },
+                            text = { Text(text = res.label) },
                             onClick = {
                                 selectedResolution = res
                                 isResolutionMenuExpanded = false
