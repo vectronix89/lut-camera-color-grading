@@ -238,6 +238,64 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             )
         }
 
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "LUT Intensity: ${(intensity * 100).toInt()}%"
+                )
+                Slider(
+                    value = intensity,
+                    onValueChange = { value ->
+                        intensity = value.coerceIn(0f, 1f)
+                        reprocess()
+                    },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Original", "Eterna Cinema", "Classic Chrome").forEach { preset ->
+                        if (activePreset == preset) {
+                            Button(
+                                onClick = {
+                                    activePreset = preset
+                                    reprocess()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(preset, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    activePreset = preset
+                                    reprocess()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(preset, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { lutPicker.launch("*/*") },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (activePreset != "Original" && activePreset != "Eterna Cinema" && activePreset != "Classic Chrome") {
+                            "Load .cube (${activePreset})"
+                        } else {
+                            "Load .cube"
+                        }
+                    )
+                }
+            }
+
             ExposedDropdownMenuBox(
                 expanded = isResolutionMenuExpanded,
                 onExpandedChange = { expanded ->
