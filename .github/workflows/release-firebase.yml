@@ -48,13 +48,23 @@ jobs:
 
       - name: Distribute Android APK to Firebase App Distribution
         if: ${{ secrets.FIREBASE_ANDROID_APP_ID != '' && secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
-        uses: wzieba/Firebase-Distribution-Github-Action@v1
-        with:
-          appId: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
-          serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          groups: ${{ github.event.inputs.test_groups || 'internal-testers' }}
-          releaseNotesFile: RELEASE_NOTES.md
-          file: LutCameraAndroid/app/build/outputs/apk/release/app-release-unsigned.apk
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          TEST_GROUPS: ${{ github.event.inputs.test_groups || 'internal-testers' }}
+        run: |
+          APK_PATH="$(find LutCameraAndroid/app/build/outputs/apk/release -name "*.apk" | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found in release outputs"
+            exit 1
+          fi
+          SA_FILE="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s\n' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          npx --yes firebase-tools@latest appdistribution:distribute "$APK_PATH" \
+            --app "$FIREBASE_ANDROID_APP_ID" \
+            --release-notes-file "RELEASE_NOTES.md" \
+            --groups "$TEST_GROUPS"
 
   build-ios-ipa:
     runs-on: macos-latest
@@ -91,7 +101,14 @@ jobs:
       - name: Build Unsigned Simulator App Fallback (when no Apple signing secrets yet)
         if: ${{ secrets.IOS_P12_BASE64 == '' || secrets.IOS_PROVISIONING_PROFILE_BASE64 == '' }}
         run: |
-          xcodebuild             -project LutCameraIOS/LutCameraIOS.xcodeproj             -scheme LutCameraIOS             -configuration Release             -sdk iphonesimulator             -derivedDataPath build/ios-sim             CODE_SIGNING_ALLOWED=NO             build
+          xcodebuild \
+            -project LutCameraIOS/LutCameraIOS.xcodeproj \
+            -scheme LutCameraIOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build/ios-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build
 
       - name: Upload iOS Build Artifact
         uses: actions/upload-artifact@v4
@@ -103,10 +120,20 @@ jobs:
 
       - name: Distribute iOS IPA to Firebase App Distribution
         if: ${{ secrets.FIREBASE_IOS_APP_ID != '' && secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' && secrets.IOS_P12_BASE64 != '' }}
-        uses: wzieba/Firebase-Distribution-Github-Action@v1
-        with:
-          appId: ${{ secrets.FIREBASE_IOS_APP_ID }}
-          serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          groups: ${{ github.event.inputs.test_groups || 'internal-testers' }}
-          releaseNotesFile: RELEASE_NOTES.md
-          file: build/ios/ipa/LutCameraIOS.ipa
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+          TEST_GROUPS: ${{ github.event.inputs.test_groups || 'internal-testers' }}
+        run: |
+          IPA_PATH="$(find build/ios/ipa -name "*.ipa" | head -n 1)"
+          if [ -z "$IPA_PATH" ]; then
+            echo "No IPA found in build/ios/ipa"
+            exit 1
+          fi
+          SA_FILE="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s\n' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          npx --yes firebase-tools@latest appdistribution:distribute "$IPA_PATH" \
+            --app "$FIREBASE_IOS_APP_ID" \
+            --release-notes-file "RELEASE_NOTES.md" \
+            --groups "$TEST_GROUPS"
