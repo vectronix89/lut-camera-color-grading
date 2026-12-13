@@ -133,6 +133,8 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
@@ -152,26 +154,8 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val videoPicker = rememberLauncherForActivityResult(
-        if (uri != null && !isExportingVideo) {
-            scope.launch {
-                isExportingVideo = true
-                videoProgress = 0f
-                statusText = "Mengekspor video dengan 3D LUT..."
-                val lutToUse = if (activePreset == "Original") null else activeLut
-                val ok = withContext(Dispatchers.IO) {
-                    VideoLutExporter.exportGradedVideoToGallery(
-                        context = context,
-                        sourceUri = uri,
-                        lut = lutToUse,
-                        intensity = intensity,
-                        onProgress = { pct ->
-                            scope.launch(Dispatchers.Main) { videoProgress = pct }
-                        }
-                }
-            } catch (e: Exception) {
-                statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
-            }
-        }
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
 
     val cubeFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -194,12 +178,26 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+        if (uri != null && !isExportingVideo) {
+            scope.launch {
+                isExportingVideo = true
+                videoProgress = 0f
+                statusText = "Mengekspor video dengan 3D LUT..."
+                val lutToUse = if (activePreset == "Original") null else activeLut
+                val ok = withContext(Dispatchers.IO) {
+                    VideoLutExporter.exportGradedVideoToGallery(
+                        context = context,
+                        sourceUri = uri,
+                        lut = lutToUse,
+                        intensity = intensity,
+                        onProgress = { pct ->
+                            scope.launch(Dispatchers.Main) { videoProgress = pct }
+                        }
                 }
             } catch (e: Exception) {
                 statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
             }
         }
-    }
     }
                     )
                 }
@@ -212,15 +210,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-
-    val cubePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val parsed = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { CubeLutParser.parse(it) }
-                    }
                     if (parsed != null) {
                         activeLut = parsed
                         activePreset = parsed.title
