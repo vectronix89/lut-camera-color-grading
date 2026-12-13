@@ -1,5 +1,9 @@
 package com.vectronix89.lutcamera.ui.screens
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+
 import com.vectronix89.lutcamera.rendering.VideoExportResolution
 
 import android.Manifest
@@ -121,7 +125,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             isLiveCamera = true
@@ -139,15 +142,16 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val decoded = BitmapFactory.decodeStream(stream)
-                        decoded?.let { scaleDownIfNeeded(it, 1600) }
+                        val raw = BitmapFactory.decodeStream(stream)
+                        if (raw != null) scaleDownIfNeeded(raw) else null
                     }
                 }
                 if (bmp != null) {
-                    isLiveCamera = false
                     originalBitmap = bmp
-                    statusText = "Foto galeri dimuat (${bmp.width}x${bmp.height})"
+                    statusText = "Foto dimuat (${bmp.width}x${bmp.height})"
                     reprocess()
+                } else {
+                    statusText = "Gagal memuat foto."
                 }
             }
         }
@@ -156,6 +160,38 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
+        if (uri != null && !isExportingVideo) {
+            scope.launch {
+                isExportingVideo = true
+                videoProgress = 0
+                statusText = "Mengekspor video (${selectedResolution.label})..."
+                try {
+                    val lutToUse = if (activePreset == "Original") null else activeLut
+                    val outUri = withContext(Dispatchers.IO) {
+                        VideoLutExporter.exportVideo(
+                            context = context,
+                            inputUri = uri,
+                            lut = lutToUse,
+                            intensity = intensity,
+                            resolution = selectedResolution,
+                            onProgress = { pct ->
+                                scope.launch(Dispatchers.Main) { videoProgress = pct }
+                            }
+                        )
+                    }
+                    statusText = if (outUri != null) {
+                        "Video tersimpan ke Movies/LutCamera (${selectedResolution.label})"
+                    } else {
+                        "Ekspor video dibatalkan atau gagal."
+                    }
+                } catch (e: Exception) {
+                    statusText = "Gagal ekspor video: ${e.message ?: "ralat"}"
+                } finally {
+                    isExportingVideo = false
+                }
+            }
+        }
+    }
 
     val cubeFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -178,50 +214,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-        if (uri != null && !isExportingVideo) {
-            scope.launch {
-                isExportingVideo = true
-                videoProgress = 0f
-                statusText = "Mengekspor video dengan 3D LUT..."
-                val lutToUse = if (activePreset == "Original") null else activeLut
-                val ok = withContext(Dispatchers.IO) {
-                    VideoLutExporter.exportGradedVideoToGallery(
-                        context = context,
-                        sourceUri = uri,
-                        lut = lutToUse,
-                        intensity = intensity,
-                        onProgress = { pct ->
-                            scope.launch(Dispatchers.Main) { videoProgress = pct }
-                        }
-                }
-            } catch (e: Exception) {
-                statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
-            }
-        }
-    }
-                    )
-                }
-                isExportingVideo = false
-                statusText = if (ok) {
-                    "Video hasil LUT disimpan ke Movies/LutCamera"
-                } else {
-                    "Gagal mengekspor video."
-                }
-            }
-        }
-    }
-                    if (parsed != null) {
-                        activeLut = parsed
-                        activePreset = parsed.title
-                        statusText = "Loaded .cube: ${parsed.title} (${parsed.size}^3)"
-                        reprocess()
-                    }
-                } catch (e: Exception) {
-                    statusText = "Error file .cube: ${e.message}"
-                }
-            }
-        }
-    }
+
 
     Column(
         modifier = modifier
