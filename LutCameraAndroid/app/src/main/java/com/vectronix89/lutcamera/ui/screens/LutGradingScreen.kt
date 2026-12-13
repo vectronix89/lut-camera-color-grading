@@ -171,7 +171,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                         VideoLutExporter.exportGradedVideoToGallery(
                             context = context,
                             sourceUri = uri,
-                            lutData = lutToUse,
+                            lut = lutToUse,
                             intensity = intensity,
                             resolution = selectedResolution,
                             onProgress = { pct ->
