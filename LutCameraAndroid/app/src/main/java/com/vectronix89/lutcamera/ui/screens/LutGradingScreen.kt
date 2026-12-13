@@ -143,7 +143,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                 val bmp = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
                         val raw = BitmapFactory.decodeStream(stream)
-                        if (raw != null) scaleDownIfNeeded(raw) else null
+                        if (raw != null) scaleDownIfNeeded(raw, 2048) else null
                     }
                 }
                 if (bmp != null) {
@@ -163,19 +163,19 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         if (uri != null && !isExportingVideo) {
             scope.launch {
                 isExportingVideo = true
-                videoProgress = 0
+                videoProgress = 0f
                 statusText = "Mengekspor video (${selectedResolution.label})..."
                 try {
                     val lutToUse = if (activePreset == "Original") null else activeLut
                     val outUri = withContext(Dispatchers.IO) {
-                        VideoLutExporter.exportVideo(
+                        VideoLutExporter.exportGradedVideoToGallery(
                             context = context,
-                            inputUri = uri,
-                            lut = lutToUse,
+                            sourceUri = uri,
+                            lutData = lutToUse,
                             intensity = intensity,
                             resolution = selectedResolution,
                             onProgress = { pct ->
-                                scope.launch(Dispatchers.Main) { videoProgress = pct }
+                                scope.launch(Dispatchers.Main) { videoProgress = pct.toFloat() }
                             }
                         )
                     }
