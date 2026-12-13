@@ -379,6 +379,17 @@ val photoPicker = rememberLauncherForActivityResult(
         ) {
             Text("Export Video (.mp4)")
         }
+        if (isExportingVideo) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { videoProgress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.bodySmall
+        }
     }
 }
 
