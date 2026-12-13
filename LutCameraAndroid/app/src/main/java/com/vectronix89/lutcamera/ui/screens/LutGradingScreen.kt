@@ -378,7 +378,6 @@ val photoPicker = rememberLauncherForActivityResult(
         ) {
             Text("Export Video (.mp4)")
         }
-        }
         if (isExportingVideo) {
             Spacer(modifier = Modifier.height(8.dp))
             LinearProgressIndicator(
@@ -392,6 +391,9 @@ val photoPicker = rememberLauncherForActivityResult(
             )
     }
 
+)
+}
+}
 @Composable
 private fun BeforeAfterSplitBox(
     beforeBitmap: Bitmap,
