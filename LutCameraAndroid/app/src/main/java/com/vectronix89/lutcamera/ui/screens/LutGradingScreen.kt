@@ -383,17 +383,15 @@ val photoPicker = rememberLauncherForActivityResult(
             LinearProgressIndicator(
                 progress = { videoProgress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth()
-            }
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall
             )
+        }
     }
 
-)
-}
-}
 @Composable
 private fun BeforeAfterSplitBox(
     beforeBitmap: Bitmap,
@@ -494,4 +492,6 @@ private fun createSampleGradientBitmap(): Bitmap {
     }
     canvas.drawRect(0f, 0f, 900f, 600f, paint)
     return bmp
+}
+}
 }
