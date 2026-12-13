@@ -125,6 +125,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             isLiveCamera = true
