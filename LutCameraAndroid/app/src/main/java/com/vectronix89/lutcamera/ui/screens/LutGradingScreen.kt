@@ -194,6 +194,12 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+                }
+            } catch (e: Exception) {
+                statusText = "Gagal memuat .cube: ${e.message ?: "ralat"}"
+            }
+        }
+    }
     }
                     )
                 }
