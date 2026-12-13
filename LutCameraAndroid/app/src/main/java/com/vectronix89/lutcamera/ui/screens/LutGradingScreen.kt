@@ -370,7 +370,6 @@ val photoPicker = rememberLauncherForActivityResult(
             ) {
                 Text("Simpan Foto")
             }
-        }
 
         OutlinedButton(
             onClick = { videoPicker.launch("video/*") },
@@ -391,6 +390,7 @@ val photoPicker = rememberLauncherForActivityResult(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall
             )
+    }
 
 @Composable
 private fun BeforeAfterSplitBox(
