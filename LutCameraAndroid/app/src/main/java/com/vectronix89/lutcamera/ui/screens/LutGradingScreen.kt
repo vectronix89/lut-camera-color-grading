@@ -91,6 +91,9 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var activeLut by remember { mutableStateOf<CubeLutData?>(null) }
     var activePreset by remember { mutableStateOf("Eterna Cinema") }
     var intensity by remember { mutableFloatStateOf(0.85f) }
+    var selectedMediaUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var isVideoSelected by remember { mutableStateOf(false) }
+    var mediaMenuExpanded by remember { mutableStateOf(false) }
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
     var statusText by remember { mutableStateOf("Memuat Eterna Cinema...") }
     var isLiveCamera by remember { mutableStateOf(false) }
@@ -136,7 +139,39 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         }
     }
 
-val photoPicker = rememberLauncherForActivityResult(
+val imageMediaPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            selectedMediaUri = uri
+            isVideoSelected = false
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val raw = BitmapFactory.decodeStream(stream)
+                        if (raw != null) scaleDownIfNeeded(raw, 2048) else null
+                    }
+                }
+                if (bmp != null) {
+                    originalBitmap = bmp
+                    statusText = "Gambar dimuat (${bmp.width}x${bmp.height})"
+                    reprocess()
+                } else {
+                    statusText = "Gagal memuat gambar."
+                }
+            }
+        }
+    }
+    val videoMediaPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            selectedMediaUri = uri
+            isVideoSelected = true
+            statusText = "Video dipilih: ${uri.lastPathSegment ?: "video"}"
+        }
+    }
+    val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
@@ -376,7 +411,7 @@ val photoPicker = rememberLauncherForActivityResult(
             enabled = !isExportingVideo,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Export Video (.mp4)")
+            Text(if (isVideoSelected) "Export Video (.mp4)" else "Simpan / Export Gambar")
         }
         if (isExportingVideo) {
             Spacer(modifier = Modifier.height(8.dp))
