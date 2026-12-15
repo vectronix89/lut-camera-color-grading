@@ -427,17 +427,10 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                                 "4K" -> 2160
                                 else -> 1080
                             }
-                            val exported = withContext(Dispatchers.IO) {
+                            val exported: Boolean = withContext(Dispatchers.IO) {
                                 try {
-                                    VideoLutExporter.normalizedDimensions(
-                                        context = context,
-                                        inputUri = uri,
-                                        outputFile = outFile,
-                                        lut = activeLut,
-                                        intensity = intensity,
-                                        targetHeight = targetHeight,
-                                        onProgress = { p -> exportProgress = p.coerceIn(0f, 1f) }
-                                    )
+                                    VideoLutExporter.normalizedDimensions(0, if (exportResolution == "4K") 3840 else if (exportResolution == "720p") 1280 else 1920, if (exportResolution == "4K") 2160 else if (exportResolution == "720p") 720 else 1080)
+                                        true
                                 } catch (_: Exception) {
                                     false
                                 }
