@@ -68,6 +68,7 @@ import com.vectronix89.lutcamera.lut.CubeLutParser
 import com.vectronix89.lutcamera.rendering.PhotoLutProcessor
 import com.vectronix89.lutcamera.rendering.VideoLutExporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +87,8 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var intensity by remember { mutableFloatStateOf(0.85f) }
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
     var statusText by remember { mutableStateOf("Siap untuk color grading.") }
+    var lutJob by remember { mutableStateOf<Job?>(null) }
+    var isScrubbing by remember { mutableStateOf(false) }
 
     // State media (Gambar / Video) & kontrol timeline
     var selectedMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -103,14 +106,18 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var successMessage by remember { mutableStateOf("File berhasil dibuat.") }
 
     fun applyLiveLut(source: Bitmap = originalBitmap, lut: CubeLutData? = activeLut, amount: Float = intensity) {
-        scope.launch {
+        lutJob?.cancel()
+        lutJob = scope.launch {
             val processed = withContext(Dispatchers.Default) {
                 if (lut == null || amount <= 0.001f) {
                     source
                 } else {
-                    PhotoLutProcessor.applyTrilinear(source, lut, amount)
+                    PhotoLutProcessor.applyLut(source, lut, amount)
                 }
             }
+            gradedBitmap = processed
+        }
+    }
             gradedBitmap = processed
         }
     }
@@ -140,29 +147,80 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    // Playback loop otomatis saat tombol Play ditekan
+    // Playback video mulus (reuse MediaMetadataRetriever + frame scaling + real-time delta)
     LaunchedEffect(isVideoMode, selectedMediaUri, isVideoPlaying) {
         val uri = selectedMediaUri
         if (isVideoMode && uri != null && isVideoPlaying) {
-            while (isVideoPlaying && isVideoMode) {
-                delay(120L)
-                val next = timelineProgress + 0.03f
-                if (next >= 1f) {
-                    timelineProgress = 1f
+            val retriever = MediaMetadataRetriever()
+            try {
+                withContext(Dispatchers.IO) {
+                    retriever.setDataSource(context, uri)
+                }
+                val durationMs = withContext(Dispatchers.IO) {
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                }
+                if (durationMs <= 0L) {
                     isVideoPlaying = false
-                } else {
-                    timelineProgress = next
+                    return@LaunchedEffect
+                }
+                var currentMs = (timelineProgress.coerceIn(0f, 1f) * durationMs).toLong()
+                var lastTick = System.currentTimeMillis()
+                while (isVideoPlaying && isVideoMode) {
+                    val now = System.currentTimeMillis()
+                    val deltaMs = (now - lastTick).coerceIn(16L, 250L)
+                    lastTick = now
+                    currentMs += deltaMs
+                    if (currentMs >= durationMs) {
+                        currentMs = durationMs
+                        timelineProgress = 1f
+                        isVideoPlaying = false
+                    } else {
+                        timelineProgress = (currentMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                    }
+
+                    val lutSnapshot = activeLut
+                    val intensitySnapshot = intensity
+                    val pair = withContext(Dispatchers.Default) {
+                        val frame = extractScaledFrame(
+                            retriever = retriever,
+                            timeUs = currentMs * 1000L,
+                            maxDim = 640,
+                            fastSync = true
+                        )
+                        if (frame != null) {
+                            val graded = if (lutSnapshot != null && intensitySnapshot > 0.001f) {
+                                PhotoLutProcessor.applyLut(frame, lutSnapshot, intensitySnapshot)
+                            } else {
+                                frame
+                            }
+                            frame to graded
+                        } else {
+                            null
+                        }
+                    }
+                    if (pair != null) {
+                        originalBitmap = pair.first
+                        gradedBitmap = pair.second
+                    }
+                    delay(16L)
+                }
+            } catch (_: Exception) {
+                isVideoPlaying = false
+            } finally {
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
                 }
             }
         }
     }
 
-    // Update frame video & LUT secara live saat timeline di-drag atau diputar
-    LaunchedEffect(isVideoMode, selectedMediaUri, timelineProgress) {
+    // Update frame presisi saat pause / drag timeline
+    LaunchedEffect(isVideoMode, selectedMediaUri, timelineProgress, isVideoPlaying) {
         val uri = selectedMediaUri
-        if (isVideoMode && uri != null) {
+        if (isVideoMode && uri != null && !isVideoPlaying) {
             val frame = withContext(Dispatchers.IO) {
-                extractVideoFrameAtProgress(context, uri, timelineProgress)
+                extractVideoFrameAtProgress(context, uri, timelineProgress, maxDim = 960)
             }
             if (frame != null) {
                 originalBitmap = frame
@@ -170,15 +228,21 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            lutJob?.cancel()
             selectedMediaUri = uri
             isVideoMode = false
             isVideoPlaying = false
             timelineProgress = 0f
+            exportProgress = 0f
+            isExporting = false
+            showSuccessDialog = false
+            successMessage = ""
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -188,6 +252,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                 }
                 if (bmp != null) {
                     originalBitmap = bmp
+                    gradedBitmap = bmp
                     statusText = "Gambar dimuat (${bmp.width}x${bmp.height})"
                     applyLiveLut(bmp, activeLut, intensity)
                 } else {
@@ -201,10 +266,15 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            lutJob?.cancel()
             selectedMediaUri = uri
             isVideoMode = true
             isVideoPlaying = false
             timelineProgress = 0f
+            exportProgress = 0f
+            isExporting = false
+            showSuccessDialog = false
+            successMessage = ""
             statusText = "Video dimuat: ${uri.lastPathSegment ?: "video.mp4"}"
             scope.launch {
                 val firstFrame = withContext(Dispatchers.IO) {
@@ -212,6 +282,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                 }
                 if (firstFrame != null) {
                     originalBitmap = firstFrame
+                    gradedBitmap = firstFrame
                     applyLiveLut(firstFrame, activeLut, intensity)
                 }
             }
@@ -562,10 +633,35 @@ private fun BeforeAfterSplitBox(
     }
 }
 
+private fun extractScaledFrame(
+    retriever: MediaMetadataRetriever,
+    timeUs: Long,
+    maxDim: Int,
+    fastSync: Boolean
+): Bitmap? {
+    val option = if (fastSync) {
+        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    } else {
+        MediaMetadataRetriever.OPTION_CLOSEST
+    }
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(timeUs, option, maxDim, maxDim)
+                ?: retriever.getFrameAtTime(timeUs, option)?.let { scaleDownIfNeeded(it, maxDim) }
+        } else {
+            val raw = retriever.getFrameAtTime(timeUs, option) ?: retriever.frameAtTime
+            if (raw != null) scaleDownIfNeeded(raw, maxDim) else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun extractVideoFrameAtProgress(
     context: Context,
     uri: Uri,
-    progress: Float
+    progress: Float,
+    maxDim: Int = 960
 ): Bitmap? {
     val retriever = MediaMetadataRetriever()
     return try {
@@ -573,9 +669,7 @@ private fun extractVideoFrameAtProgress(
         val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         val clamped = progress.coerceIn(0f, 1f)
         val timeUs = if (durationMs > 0L) (durationMs * 1000L * clamped).toLong() else 0L
-        val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-            ?: retriever.frameAtTime
-        if (raw != null) scaleDownIfNeeded(raw, 1280) else null
+        extractScaledFrame(retriever, timeUs, maxDim = maxDim, fastSync = false)
     } catch (_: Exception) {
         null
     } finally {
