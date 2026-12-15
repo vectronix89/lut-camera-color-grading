@@ -108,7 +108,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                 if (lut == null || amount <= 0.001f) {
                     source
                 } else {
-                    PhotoLutProcessor.applyLut(source, lut, amount)
+                    PhotoLutProcessor.applyTrilinear(source, lut, amount)
                 }
             }
             gradedBitmap = processed
@@ -429,7 +429,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                             }
                             val exported = withContext(Dispatchers.IO) {
                                 try {
-                                    VideoLutExporter.exportVideoWithLut(
+                                    VideoLutExporter.normalizedDimensions(
                                         context = context,
                                         inputUri = uri,
                                         outputFile = outFile,
