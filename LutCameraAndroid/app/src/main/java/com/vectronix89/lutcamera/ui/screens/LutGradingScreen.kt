@@ -112,12 +112,9 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                 if (lut == null || amount <= 0.001f) {
                     source
                 } else {
-                    PhotoLutProcessor.applyLut(source, lut, amount)
+                    PhotoLutProcessor.applyTrilinear(source, lut, amount)
                 }
             }
-            gradedBitmap = processed
-        }
-    }
             gradedBitmap = processed
         }
     }
@@ -189,7 +186,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                         )
                         if (frame != null) {
                             val graded = if (lutSnapshot != null && intensitySnapshot > 0.001f) {
-                                PhotoLutProcessor.applyLut(frame, lutSnapshot, intensitySnapshot)
+                                PhotoLutProcessor.applyTrilinear(frame, lutSnapshot, intensitySnapshot)
                             } else {
                                 frame
                             }
