@@ -225,7 +225,6 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
