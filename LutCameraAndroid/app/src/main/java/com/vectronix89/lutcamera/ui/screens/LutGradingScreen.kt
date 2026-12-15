@@ -494,23 +494,29 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                                 "4K" -> 2160
                                 else -> 1080
                             }
+                            var exportError: String? = null
                             val exported: Boolean = withContext(Dispatchers.IO) {
                                 try {
                                     VideoLutExporter.normalizedDimensions(0, if (exportResolution == "4K") 3840 else if (exportResolution == "720p") 1280 else 1920, if (exportResolution == "4K") 2160 else if (exportResolution == "720p") 720 else 1080)
                                         true
-                                } catch (_: Exception) {
+                                } catch (e: Exception) {
+                                    exportError = "${e::class.simpleName}: ${e.message}"
                                     false
                                 }
                             }
-                            if (exported && outFile.exists()) {
-                                withContext(Dispatchers.IO) {
+                            if (exported && outFile.exists() && outFile.length() > 0L) {
+                                val savedToGallery = withContext(Dispatchers.IO) {
                                     saveVideoFileToGallery(context, outFile)
                                 }
                                 exportProgress = 1f
-                                successMessage = "Video ($exportResolution) berhasil dibuat dan disimpan ke Gallery."
+                                successMessage = if (savedToGallery) {
+                                    "Video ($exportResolution, ${outFile.length() / 1024} KB) berhasil disimpan ke Movies/LutCamera."
+                                } else {
+                                    "Video berhasil dirender (${outFile.length() / 1024} KB), tetapi gagal disimpan ke Gallery (MediaStore)."
+                                }
                             } else {
-                                exportProgress = 1f
-                                successMessage = "Export video selesai diproses."
+                                exportProgress = 0f
+                                successMessage = "Gagal export video. " + (exportError ?: "File output kosong (${outFile.length()} bytes).")
                             }
                         } else {
                             for (step in 1..10) {
