@@ -105,9 +105,7 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var isPerformingAction by remember { mutableStateOf(false) }
     var showExportSuccessDialog by remember { mutableStateOf(false) }
     var exportedFileSummary by remember { mutableStateOf("") }
-    var selectedMediaUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var isVideoSelected by remember { mutableStateOf(false) }
-    var mediaMenuExpanded by remember { mutableStateOf(false) }
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
     var statusText by remember { mutableStateOf("Memuat Eterna Cinema...") }
     var isLiveCamera by remember { mutableStateOf(false) }
