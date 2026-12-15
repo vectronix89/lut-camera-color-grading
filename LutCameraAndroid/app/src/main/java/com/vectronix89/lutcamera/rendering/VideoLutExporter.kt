@@ -141,17 +141,23 @@ object VideoLutExporter {
                 if (scaled !== rawFrame) rawFrame.recycle()
                 val graded = PhotoLutProcessor.applyTrilinear(scaled, lut, intensity)
                 if (graded !== scaled) scaled.recycle()
-                val yuvBytes = rgbaBitmapToNv12(graded, evenW, evenH)
-                graded.recycle()
-
                 val inputBufferId = encoder.dequeueInputBuffer(10_000L)
                 if (inputBufferId >= 0) {
-                    val inputBuf: ByteBuffer? = encoder.getInputBuffer(inputBufferId)
-                    inputBuf?.clear()
-                    val copyLen = minOf(yuvBytes.size, inputBuf?.remaining() ?: 0)
-                    inputBuf?.put(yuvBytes, 0, copyLen)
-                    encoder.queueInputBuffer(inputBufferId, 0, copyLen, ptsUs, 0)
+                    val inputImage = encoder.getInputImage(inputBufferId)
+                    if (inputImage != null) {
+                        fillImageFromBitmap(graded, inputImage)
+                        val frameSize = evenW * evenH * 3 / 2
+                        encoder.queueInputBuffer(inputBufferId, 0, frameSize, ptsUs, 0)
+                    } else {
+                        val yuvBytes = rgbaBitmapToNv12(graded, evenW, evenH)
+                        val inputBuf: ByteBuffer? = encoder.getInputBuffer(inputBufferId)
+                        inputBuf?.clear()
+                        val copyLen = minOf(yuvBytes.size, inputBuf?.remaining() ?: 0)
+                        inputBuf?.put(yuvBytes, 0, copyLen)
+                        encoder.queueInputBuffer(inputBufferId, 0, copyLen, ptsUs, 0)
+                    }
                 }
+                graded.recycle()
 
                 drainEncoder(encoder, muxer, bufferInfo, endOfStream = false, currentTrack = muxerTrackIndex, started = muxerStarted) { track, started ->
                     muxerTrackIndex = track
@@ -238,6 +244,58 @@ object VideoLutExporter {
                     encoder.releaseOutputBuffer(outIndex, false)
                     if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                         break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fillImageFromBitmap(bitmap: Bitmap, image: android.media.Image) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val argb = IntArray(width * height)
+        bitmap.getPixels(argb, 0, width, 0, 0, width, height)
+
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+
+        for (j in 0 until height) {
+            for (i in 0 until width) {
+                val c = argb[j * width + i]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+
+                val yVal = ((66 * r + 129 * g + 25 * b + 128) shr 8) + 16
+                val yPos = j * yRowStride + i * yPixelStride
+                if (yPos < yBuf.capacity()) {
+                    yBuf.put(yPos, yVal.coerceIn(0, 255).toByte())
+                }
+
+                if ((j and 1) == 0 && (i and 1) == 0) {
+                    val uVal = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                    val vVal = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                    val uvRow = j shr 1
+                    val uvCol = i shr 1
+                    val uPos = uvRow * uRowStride + uvCol * uPixelStride
+                    val vPos = uvRow * vRowStride + uvCol * vPixelStride
+                    if (uPos < uBuf.capacity()) {
+                        uBuf.put(uPos, uVal.coerceIn(0, 255).toByte())
+                    }
+                    if (vPos < vBuf.capacity()) {
+                        vBuf.put(vPos, vVal.coerceIn(0, 255).toByte())
                     }
                 }
             }
