@@ -78,6 +78,11 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,6 +96,15 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
     var activeLut by remember { mutableStateOf<CubeLutData?>(null) }
     var activePreset by remember { mutableStateOf("Eterna Cinema") }
     var intensity by remember { mutableFloatStateOf(0.85f) }
+    var selectedMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var isVideoMode by remember { mutableStateOf(false) }
+    var mediaMenuExpanded by remember { mutableStateOf(false) }
+    var isVideoPlaying by remember { mutableStateOf(false) }
+    var timelineProgress by remember { mutableFloatStateOf(0f) }
+    var actionProgress by remember { mutableFloatStateOf(0f) }
+    var isPerformingAction by remember { mutableStateOf(false) }
+    var showExportSuccessDialog by remember { mutableStateOf(false) }
+    var exportedFileSummary by remember { mutableStateOf("") }
     var selectedMediaUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var isVideoSelected by remember { mutableStateOf(false) }
     var mediaMenuExpanded by remember { mutableStateOf(false) }
@@ -115,6 +129,33 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    LaunchedEffect(isVideoMode, selectedMediaUri, isVideoPlaying) {
+        val uri = selectedMediaUri
+        if (isVideoMode && uri != null && isVideoPlaying) {
+            while (isVideoPlaying && isVideoMode) {
+                delay(120L)
+                val next = timelineProgress + 0.04f
+                if (next >= 1f) {
+                    timelineProgress = 1f
+                    isVideoPlaying = false
+                } else {
+                    timelineProgress = next
+                }
+            }
+        }
+    }
+    LaunchedEffect(isVideoMode, selectedMediaUri, timelineProgress, activePreset, intensity, activeLut) {
+        val uri = selectedMediaUri
+        if (isVideoMode && uri != null) {
+            val frame = withContext(Dispatchers.IO) {
+                extractVideoFrameAtProgress(context, uri, timelineProgress)
+            }
+            if (frame != null) {
+                originalBitmap = frame
+                reprocess()
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             context.resources.openRawResource(R.raw.eterna_sample_33).use {
@@ -169,6 +210,51 @@ val imageMediaPicker = rememberLauncherForActivityResult(
             selectedMediaUri = uri
             isVideoSelected = true
             statusText = "Video dipilih: ${uri.lastPathSegment ?: "video"}"
+        }
+    }
+    val loadImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            selectedMediaUri = uri
+            isVideoMode = false
+            isVideoPlaying = false
+            timelineProgress = 0f
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val raw = BitmapFactory.decodeStream(stream)
+                        if (raw != null) scaleDownIfNeeded(raw, 2048) else null
+                    }
+                }
+                if (bmp != null) {
+                    originalBitmap = bmp
+                    statusText = "Gambar dimuat (${bmp.width}x${bmp.height})"
+                    reprocess()
+                } else {
+                    statusText = "Gagal memuat gambar."
+                }
+            }
+        }
+    }
+    val loadVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            selectedMediaUri = uri
+            isVideoMode = true
+            isVideoPlaying = false
+            timelineProgress = 0f
+            statusText = "Video dimuat: ${uri.lastPathSegment ?: "video.mp4"}"
+            scope.launch {
+                val frame = withContext(Dispatchers.IO) {
+                    extractVideoFrameAtProgress(context, uri, 0f)
+                }
+                if (frame != null) {
+                    originalBitmap = frame
+                    reprocess()
+                }
+            }
         }
     }
     val photoPicker = rememberLauncherForActivityResult(
@@ -510,6 +596,50 @@ private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+
+private fun extractVideoFrameAtProgress(
+    context: android.content.Context,
+    uri: Uri,
+    progress: Float
+): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        val clamped = progress.coerceIn(0f, 1f)
+        val targetUs = if (durationMs > 0L) (durationMs * 1000L * clamped).toLong() else 0L
+        val raw = retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: retriever.frameAtTime
+        if (raw != null) scaleDownIfNeeded(raw, 1280) else null
+    } catch (_: Exception) {
+        null
+    } finally {
+        try {
+            retriever.release()
+        } catch (_: Exception) {
+        }
+    }
+}
+
+private fun openGalleryApp(context: android.content.Context) {
+    try {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            type = "image/*"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(viewIntent, "Buka Gallery"))
+    } catch (_: Exception) {
+        try {
+            val fallback = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_GALLERY)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallback)
+        } catch (_: Exception) {
+        }
     }
 }
 
