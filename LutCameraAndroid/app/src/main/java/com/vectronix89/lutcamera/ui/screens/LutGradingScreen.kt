@@ -66,6 +66,7 @@ import com.vectronix89.lutcamera.R
 import com.vectronix89.lutcamera.lut.CubeLutData
 import com.vectronix89.lutcamera.lut.CubeLutParser
 import com.vectronix89.lutcamera.rendering.PhotoLutProcessor
+import com.vectronix89.lutcamera.rendering.VideoExportResolution
 import com.vectronix89.lutcamera.rendering.VideoLutExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -488,35 +489,37 @@ fun LutGradingScreen(modifier: Modifier = Modifier) {
                     scope.launch {
                         val uri = selectedMediaUri
                         if (isVideoMode && uri != null) {
-                            val outFile = File(context.cacheDir, "graded_${System.currentTimeMillis()}.mp4")
-                            val targetHeight = when (exportResolution) {
-                                "720p" -> 720
-                                "4K" -> 2160
-                                else -> 1080
+                            val selectedRes = when (exportResolution) {
+                                "720p" -> VideoExportResolution.RES_720P
+                                "2K" -> VideoExportResolution.RES_2K
+                                "4K" -> VideoExportResolution.RES_4K
+                                "8K" -> VideoExportResolution.RES_8K
+                                else -> VideoExportResolution.RES_1080P
                             }
                             var exportError: String? = null
                             val exported: Boolean = withContext(Dispatchers.IO) {
                                 try {
-                                    VideoLutExporter.normalizedDimensions(0, if (exportResolution == "4K") 3840 else if (exportResolution == "720p") 1280 else 1920, if (exportResolution == "4K") 2160 else if (exportResolution == "720p") 720 else 1080)
-                                        true
+                                    VideoLutExporter.exportGradedVideoToGallery(
+                                        context = context,
+                                        sourceUri = uri,
+                                        lut = activeLut,
+                                        intensity = intensity,
+                                        resolution = selectedRes,
+                                        onProgress = { p ->
+                                            exportProgress = p.coerceIn(0f, 1f)
+                                        }
+                                    )
                                 } catch (e: Exception) {
                                     exportError = "${e::class.simpleName}: ${e.message}"
                                     false
                                 }
                             }
-                            if (exported && outFile.exists() && outFile.length() > 0L) {
-                                val savedToGallery = withContext(Dispatchers.IO) {
-                                    saveVideoFileToGallery(context, outFile)
-                                }
+                            if (exported) {
                                 exportProgress = 1f
-                                successMessage = if (savedToGallery) {
-                                    "Video ($exportResolution, ${outFile.length() / 1024} KB) berhasil disimpan ke Movies/LutCamera."
-                                } else {
-                                    "Video berhasil dirender (${outFile.length() / 1024} KB), tetapi gagal disimpan ke Gallery (MediaStore)."
-                                }
+                                successMessage = "Video (${selectedRes.label}) berhasil disimpan ke Gallery."
                             } else {
                                 exportProgress = 0f
-                                successMessage = "Gagal export video. " + (exportError ?: "File output kosong (${outFile.length()} bytes).")
+                                successMessage = "Gagal export video. " + (exportError ?: "Coba turunkan resolusi (mis. 720p/1080p) atau cek format video.")
                             }
                         } else {
                             for (step in 1..10) {
