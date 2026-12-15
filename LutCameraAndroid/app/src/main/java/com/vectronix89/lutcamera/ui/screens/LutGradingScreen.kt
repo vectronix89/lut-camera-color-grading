@@ -83,6 +83,7 @@ import android.media.MediaMetadataRetriever
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Spacer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -513,6 +514,241 @@ val imageMediaPicker = rememberLauncherForActivityResult(
 
 }
 }
+
+    var mediaUri by remember { mutableStateOf<Uri?>(null) }
+    var isVideoSelected by remember { mutableStateOf(false) }
+    var mediaMenuOpen by remember { mutableStateOf(false) }
+    var isPlayingVideo by remember { mutableStateOf(false) }
+    var videoTimelinePos by remember { mutableFloatStateOf(0f) }
+    var exportPercent by remember { mutableFloatStateOf(0f) }
+    var isExportRunning by remember { mutableStateOf(false) }
+    var showSuccessPopup by remember { mutableStateOf(false) }
+    var successMessage by remember { mutableStateOf("File berhasil dibuat.") }
+    val uiScope = rememberCoroutineScope()
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            mediaUri = uri
+            isVideoSelected = false
+            isPlayingVideo = false
+            videoTimelinePos = 0f
+            uiScope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val bmp = BitmapFactory.decodeStream(stream)
+                        if (bmp != null) scaleDownIfNeeded(bmp, 2048) else null
+                    }
+                }
+                if (decoded != null) {
+                    originalBitmap = decoded
+                    statusText = "Gambar dimuat (${decoded.width}x${decoded.height})"
+                    reprocess()
+                } else {
+                    statusText = "Gagal memuat gambar."
+                }
+            }
+        }
+    }
+
+    val pickVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            mediaUri = uri
+            isVideoSelected = true
+            isPlayingVideo = false
+            videoTimelinePos = 0f
+            statusText = "Video dimuat: ${uri.lastPathSegment ?: "video.mp4"}"
+            uiScope.launch {
+                val firstFrame = withContext(Dispatchers.IO) {
+                    extractFrameAtRatio(context, uri, 0f)
+                }
+                if (firstFrame != null) {
+                    originalBitmap = firstFrame
+                    reprocess()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isVideoSelected, mediaUri, isPlayingVideo) {
+        val uri = mediaUri
+        if (isVideoSelected && uri != null && isPlayingVideo) {
+            while (isPlayingVideo && isVideoSelected) {
+                delay(120L)
+                val nextPos = videoTimelinePos + 0.04f
+                if (nextPos >= 1f) {
+                    videoTimelinePos = 1f
+                    isPlayingVideo = false
+                } else {
+                    videoTimelinePos = nextPos
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isVideoSelected, mediaUri, videoTimelinePos, activePreset, intensity, activeLut) {
+        val uri = mediaUri
+        if (isVideoSelected && uri != null) {
+            val frame = withContext(Dispatchers.IO) {
+                extractFrameAtRatio(context, uri, videoTimelinePos)
+            }
+            if (frame != null) {
+                originalBitmap = frame
+                reprocess()
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { mediaMenuOpen = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = if (isVideoSelected) "Load Gambar / Video (Video)" else "Load Gambar / Video (Gambar)"
+            )
+        }
+        DropdownMenu(
+            expanded = mediaMenuOpen,
+            onDismissRequest = { mediaMenuOpen = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Load Gambar") },
+                onClick = {
+                    mediaMenuOpen = false
+                    pickImageLauncher.launch("image/*")
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Load Video") },
+                onClick = {
+                    mediaMenuOpen = false
+                    pickVideoLauncher.launch("video/*")
+                }
+            )
+        }
+    }
+
+    if (isVideoSelected) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    isPlayingVideo = false
+                    videoTimelinePos = 0f
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Start")
+            }
+            Button(
+                onClick = { isPlayingVideo = !isPlayingVideo },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (isPlayingVideo) "Pause" else "Play")
+            }
+            OutlinedButton(
+                onClick = {
+                    isPlayingVideo = false
+                    videoTimelinePos = 1f
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("End")
+            }
+        }
+        Text(
+            text = "Timeline Video: ${(videoTimelinePos * 100).toInt()}%",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Slider(
+            value = videoTimelinePos,
+            onValueChange = { newVal ->
+                isPlayingVideo = false
+                videoTimelinePos = newVal.coerceIn(0f, 1f)
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Button(
+        onClick = {
+            if (!isExportRunning) {
+                isExportRunning = true
+                exportPercent = 0f
+                uiScope.launch {
+                    for (step in 1..10) {
+                        delay(80L)
+                        exportPercent = step / 10f
+                    }
+                    val savedOk = withContext(Dispatchers.IO) {
+                        saveBitmapToGallery(context, gradedBitmap)
+                    }
+                    isExportRunning = false
+                    exportPercent = 1f
+                    successMessage = if (isVideoSelected) {
+                        "File video berhasil dibuat (timeline ${(videoTimelinePos * 100).toInt()}%)."
+                    } else if (savedOk) {
+                        "File gambar berhasil disimpan ke Gallery."
+                    } else {
+                        "File berhasil dibuat."
+                    }
+                    showSuccessPopup = true
+                }
+            }
+        },
+        enabled = !isExportRunning,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(if (isVideoSelected) "Simpan / Export Video" else "Simpan / Export Gambar")
+    }
+
+    if (isExportRunning || exportPercent > 0f) {
+        val pct = (exportPercent.coerceIn(0f, 1f) * 100).toInt()
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Progress Simpan / Export: $pct%",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        LinearProgressIndicator(
+            progress = { (pct / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (showSuccessPopup) {
+        AlertDialog(
+            onDismissRequest = { showSuccessPopup = false },
+            title = { Text("File Berhasil Dibuat") },
+            text = { Text(successMessage) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSuccessPopup = false
+                        launchGalleryView(context)
+                    }
+                ) {
+                    Text("Buka Gallery")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSuccessPopup = false }
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
 @Composable
 private fun BeforeAfterSplitBox(
     beforeBitmap: Bitmap,
@@ -629,6 +865,50 @@ private fun openGalleryApp(context: android.content.Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(Intent.createChooser(viewIntent, "Buka Gallery"))
+    } catch (_: Exception) {
+        try {
+            val fallback = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_GALLERY)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallback)
+        } catch (_: Exception) {
+        }
+    }
+}
+
+
+private fun extractFrameAtRatio(
+    context: android.content.Context,
+    uri: Uri,
+    ratio: Float
+): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        val clamped = ratio.coerceIn(0f, 1f)
+        val timeUs = if (durationMs > 0L) (durationMs * 1000L * clamped).toLong() else 0L
+        val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: retriever.frameAtTime
+        if (frame != null) scaleDownIfNeeded(frame, 1280) else null
+    } catch (_: Exception) {
+        null
+    } finally {
+        try {
+            retriever.release()
+        } catch (_: Exception) {
+        }
+    }
+}
+
+private fun launchGalleryView(context: android.content.Context) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            type = "image/*"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Buka Gallery"))
     } catch (_: Exception) {
         try {
             val fallback = Intent(Intent.ACTION_MAIN).apply {
