@@ -392,6 +392,8 @@ val photoPicker = rememberLauncherForActivityResult(
         }
     }
 
+}
+}
 @Composable
 private fun BeforeAfterSplitBox(
     beforeBitmap: Bitmap,
@@ -493,5 +495,5 @@ private fun createSampleGradientBitmap(): Bitmap {
     canvas.drawRect(0f, 0f, 900f, 600f, paint)
     return bmp
 }
-}
-}
+
+
