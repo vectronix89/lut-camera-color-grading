@@ -84,14 +84,20 @@ jobs:
             --groups "$TEST_GROUPS"
 
   build-ios-ipa:
+    permissions:
+      contents: write
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+        run: |
+          if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          fi
+          xcodebuild -version
 
-      - name: Prepare iOS Build & Optional Firebase IPA Distribution
+      - name: Build iOS Release (.ipa) & Optional Firebase Distribution
         env:
           IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
           IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
@@ -100,7 +106,10 @@ jobs:
           FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
           TEST_GROUPS: ${{ github.event.inputs.test_groups || 'internal-testers' }}
         run: |
-          mkdir -p build/ios-sim
+          set -euo pipefail
+          RELEASE_VERSION="${GITHUB_REF_NAME:-v0.2.1}"
+          mkdir -p build/ios/release build/ios-device build/ios-sim
+
           if [ -n "$IOS_P12_BASE64" ] && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ]; then
             KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
             KEYCHAIN_PASSWORD="temp_ci_keychain_password"
@@ -114,8 +123,37 @@ jobs:
             echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -d > "$HOME/Library/MobileDevice/Provisioning Profiles/dist.mobileprovision"
             chmod +x scripts/build_ios_ipa.sh
             ./scripts/build_ios_ipa.sh
+
+            SIGNED_IPA="$(find build/ios/ipa -name "*.ipa" 2>/dev/null | head -n 1 || true)"
+            if [ -z "$SIGNED_IPA" ]; then
+              echo "Signed IPA not found after build_ios_ipa.sh"
+              exit 1
+            fi
+            cp "$SIGNED_IPA" "build/ios/release/LutCameraIOS-${RELEASE_VERSION}.ipa"
           else
-            echo "No iOS signing secrets configured; building unsigned Release simulator app for verification."
+            echo "No iOS signing secrets configured; building unsigned Release device IPA + simulator bundle."
+            xcodebuild \
+              -project LutCameraIOS/LutCameraIOS.xcodeproj \
+              -scheme LutCameraIOS \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build/ios-device \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+
+            DEVICE_APP="build/ios-device/Build/Products/Release-iphoneos/LutCameraIOS.app"
+            if [ ! -d "$DEVICE_APP" ]; then
+              echo "Release device .app not found at $DEVICE_APP"
+              exit 1
+            fi
+            rm -rf build/ios/Payload
+            mkdir -p build/ios/Payload
+            cp -R "$DEVICE_APP" build/ios/Payload/
+            (cd build/ios && zip -r -y "release/LutCameraIOS-${RELEASE_VERSION}-unsigned.ipa" Payload)
+            rm -rf build/ios/Payload
+
             xcodebuild \
               -project LutCameraIOS/LutCameraIOS.xcodeproj \
               -scheme LutCameraIOS \
@@ -124,7 +162,14 @@ jobs:
               -derivedDataPath build/ios-sim \
               CODE_SIGNING_ALLOWED=NO \
               build
+
+            SIM_APP="build/ios-sim/Build/Products/Release-iphonesimulator/LutCameraIOS.app"
+            if [ -d "$SIM_APP" ]; then
+              (cd build/ios-sim/Build/Products/Release-iphonesimulator && zip -r -y "$GITHUB_WORKSPACE/build/ios/release/LutCameraIOS-${RELEASE_VERSION}-simulator.app.zip" LutCameraIOS.app)
+            fi
           fi
+
+          ls -lh build/ios/release
 
           IPA_PATH="$(find build/ios/ipa -name "*.ipa" 2>/dev/null | head -n 1 || true)"
           if [ -n "$IPA_PATH" ] && [ -n "$FIREBASE_IOS_APP_ID" ] && [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
@@ -142,7 +187,13 @@ jobs:
       - name: Upload iOS Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LutCameraIOS-build
-          path: |
-            build/ios/ipa/*.ipa
-            build/ios-sim/Build/Products/Release-iphonesimulator/*.app
+          name: LutCameraIOS-release
+          path: build/ios/release/*
+
+      - name: Attach iOS Release to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/ios/release/*
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
