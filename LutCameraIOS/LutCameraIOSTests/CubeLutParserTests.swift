@@ -1,4 +1,5 @@
 import CoreGraphics
+import ImageIO
 import XCTest
 @testable import LutCameraIOS
 
@@ -23,6 +24,26 @@ final class CubeLutParserTests: XCTestCase {
         XCTAssertEqual(parsed.rgbaValues.count, 32)
     }
 
+    func testParseCubeWithBomAndInlineComments() throws {
+        let sample = "\u{FEFF}" + """
+        TITLE "Custom Film" # inline header comment
+        LUT_3D_SIZE 2 # size
+        LUT_3D_INPUT_RANGE 0.0 1.0
+        0.0 0.0 0.0 # black
+        1.0 0.0 0.0
+        0.0 1.0 0.0
+        1.0 1.0 0.0
+        0.0 0.0 1.0
+        1.0 0.0 1.0
+        0.0 1.0 1.0
+        1.0 1.0 1.0 # white
+        """
+        let parsed = try CubeLutParser.parse(text: sample)
+        XCTAssertEqual(parsed.title, "Custom Film")
+        XCTAssertEqual(parsed.size, 2)
+        XCTAssertEqual(parsed.rgbaValues.count, 32)
+    }
+
     func testNormalizedRenderDimensionsSwapsFor90And270Deg() {
         let natural = CGSize(width: 1920, height: 1080)
         let rot90 = CGAffineTransform(rotationAngle: .pi / 2)
@@ -39,5 +60,47 @@ final class CubeLutParserTests: XCTestCase {
         XCTAssertEqual(Int(out270.height), 1920)
         XCTAssertEqual(Int(out0.width), 1920)
         XCTAssertEqual(Int(out0.height), 1080)
+    }
+
+    func testTargetDimensionsForAllResolutions() {
+        let landscape720 = VideoLutExporter.targetDimensions(baseWidth: 1920, baseHeight: 1080, resolution: .res720p)
+        XCTAssertEqual(landscape720.width, 1280)
+        XCTAssertEqual(landscape720.height, 720)
+
+        let portrait1080 = VideoLutExporter.targetDimensions(baseWidth: 1080, baseHeight: 1920, resolution: .res1080p)
+        XCTAssertEqual(portrait1080.width, 1080)
+        XCTAssertEqual(portrait1080.height, 1920)
+
+        let landscape4k = VideoLutExporter.targetDimensions(baseWidth: 1920, baseHeight: 1080, resolution: .res4K)
+        XCTAssertEqual(landscape4k.width, 3840)
+        XCTAssertEqual(landscape4k.height, 2160)
+
+        for res in VideoExportResolution.allCases {
+            let dims = VideoLutExporter.targetDimensions(baseWidth: 1081, baseHeight: 1921, resolution: res)
+            XCTAssertEqual(dims.width % 2, 0)
+            XCTAssertEqual(dims.height % 2, 0)
+            XCTAssertGreaterThanOrEqual(dims.width, 2)
+            XCTAssertGreaterThanOrEqual(dims.height, 2)
+        }
+    }
+
+    func testExifOrientationMappingForVideoTransforms() {
+        XCTAssertEqual(VideoLutExporter.exifOrientation(for: .identity), .up)
+        XCTAssertEqual(VideoLutExporter.exifOrientation(for: CGAffineTransform(rotationAngle: .pi / 2)), .right)
+        XCTAssertEqual(VideoLutExporter.exifOrientation(for: CGAffineTransform(rotationAngle: .pi)), .down)
+        XCTAssertEqual(VideoLutExporter.exifOrientation(for: CGAffineTransform(rotationAngle: 3 * .pi / 2)), .left)
+    }
+
+    func testAspectFillUVTransformPreservesAspect() {
+        let (scale, offset) = MetalLutEngine.aspectFillUVTransform(
+            sourceWidth: 720,
+            sourceHeight: 1280,
+            targetWidth: 1000,
+            targetHeight: 1000
+        )
+        XCTAssertEqual(scale.x, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(scale.y, 720.0 / 1280.0, accuracy: 0.0001)
+        XCTAssertEqual(offset.x, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(offset.y, (1.0 - 720.0 / 1280.0) * 0.5, accuracy: 0.0001)
     }
 }

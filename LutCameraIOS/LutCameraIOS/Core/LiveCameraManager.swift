@@ -1,9 +1,12 @@
 import AVFoundation
+import CoreImage
 import CoreVideo
 import Foundation
 import Metal
 import MetalKit
+import simd
 import SwiftUI
+import UIKit
 
 final class LiveCameraManager: NSObject, ObservableObject {
     @Published var isRunning = false
@@ -14,6 +17,8 @@ final class LiveCameraManager: NSObject, ObservableObject {
     private let sessionQueue = DispatchQueue(label: "com.vectronix89.lutcamera.session")
     private let videoOutputQueue = DispatchQueue(label: "com.vectronix89.lutcamera.videoOutput")
     private let videoDataOutput = AVCaptureVideoDataOutput()
+    private let snapshotLock = NSLock()
+    private var latestPixelBuffer: CVPixelBuffer?
 
     var onSampleBuffer: ((CMSampleBuffer) -> Void)?
 
@@ -48,11 +53,28 @@ final class LiveCameraManager: NSObject, ObservableObject {
             if self.session.isRunning {
                 self.session.stopRunning()
             }
+            self.snapshotLock.lock()
+            self.latestPixelBuffer = nil
+            self.snapshotLock.unlock()
             DispatchQueue.main.async {
                 self.isRunning = false
                 self.statusText = "Live camera dihentikan."
             }
         }
+    }
+
+    func captureSnapshotImage(ciContext: CIContext?) -> UIImage? {
+        snapshotLock.lock()
+        let pb = latestPixelBuffer
+        snapshotLock.unlock()
+        guard let pb else { return nil }
+
+        let ciImage = CIImage(cvPixelBuffer: pb)
+        let context = ciContext ?? CIContext()
+        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
     }
 
     private func configureAndStart() {
@@ -84,7 +106,11 @@ final class LiveCameraManager: NSObject, ObservableObject {
             if self.session.canAddOutput(self.videoDataOutput) {
                 self.session.addOutput(self.videoDataOutput)
                 if let connection = self.videoDataOutput.connection(with: .video) {
-                    if connection.isVideoOrientationSupported {
+                    if #available(iOS 17.0, *) {
+                        if connection.isVideoRotationAngleSupported(90) {
+                            connection.videoRotationAngle = 90
+                        }
+                    } else if connection.isVideoOrientationSupported {
                         connection.videoOrientation = .portrait
                     }
                 }
@@ -110,6 +136,11 @@ extension LiveCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
+        if let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            snapshotLock.lock()
+            latestPixelBuffer = pb
+            snapshotLock.unlock()
+        }
         onSampleBuffer?(sampleBuffer)
     }
 }
@@ -119,6 +150,8 @@ struct LiveCameraMetalPreview: UIViewRepresentable {
     let lutTexture: MTLTexture?
     let lutSize: Int
     let intensity: Float
+    let domainMin: SIMD3<Float>
+    let domainMax: SIMD3<Float>
     let cameraManager: LiveCameraManager
 
     func makeCoordinator() -> Coordinator {
@@ -138,6 +171,8 @@ struct LiveCameraMetalPreview: UIViewRepresentable {
         context.coordinator.lutTexture = lutTexture
         context.coordinator.lutSize = lutSize
         context.coordinator.intensity = intensity
+        context.coordinator.domainMin = domainMin
+        context.coordinator.domainMax = domainMax
 
         cameraManager.onSampleBuffer = { [weak coordinator = context.coordinator] buffer in
             coordinator?.updateFrame(sampleBuffer: buffer)
@@ -149,6 +184,8 @@ struct LiveCameraMetalPreview: UIViewRepresentable {
         context.coordinator.lutTexture = lutTexture
         context.coordinator.lutSize = lutSize
         context.coordinator.intensity = intensity
+        context.coordinator.domainMin = domainMin
+        context.coordinator.domainMax = domainMax
     }
 
     final class Coordinator: NSObject, MTKViewDelegate {
@@ -160,6 +197,8 @@ struct LiveCameraMetalPreview: UIViewRepresentable {
         var lutTexture: MTLTexture?
         var lutSize: Int = 33
         var intensity: Float = 0.85
+        var domainMin: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+        var domainMax: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
 
         init(engine: MetalLutEngine?) {
             self.engine = engine
@@ -214,6 +253,8 @@ struct LiveCameraMetalPreview: UIViewRepresentable {
                 lutTexture: lutTexture,
                 lutSize: lutSize,
                 intensity: intensity,
+                domainMin: domainMin,
+                domainMax: domainMax,
                 drawable: drawable,
                 viewSize: view.drawableSize
             )

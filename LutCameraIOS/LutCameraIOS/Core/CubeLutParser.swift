@@ -44,7 +44,8 @@ enum CubeLutParser {
     }
 
     static func parse(text: String) throws -> CubeLutData {
-        let rawLines = text.components(separatedBy: .newlines)
+        let cleanedText = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        let rawLines = cleanedText.components(separatedBy: .newlines)
         guard !rawLines.isEmpty else { throw CubeLutError.emptyFile }
 
         var title = "Custom 3D LUT"
@@ -54,13 +55,15 @@ enum CubeLutParser {
         var rgba: [Float] = []
 
         for (index, rawLine) in rawLines.enumerated() {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty || line.hasPrefix("#") { continue }
+            let withoutComment = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? rawLine
+            let line = withoutComment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
 
             if line.hasPrefix("TITLE") {
                 title = line
                     .replacingOccurrences(of: "TITLE", with: "")
                     .trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+                if title.isEmpty { title = "Custom 3D LUT" }
                 continue
             }
 
@@ -89,6 +92,10 @@ enum CubeLutParser {
                    let x = Float(parts[1]), let y = Float(parts[2]), let z = Float(parts[3]) {
                     domainMax = SIMD3<Float>(x, y, z)
                 }
+                continue
+            }
+
+            if line.hasPrefix("LUT_3D_INPUT_RANGE") || line.hasPrefix("LUT_1D_INPUT_RANGE") {
                 continue
             }
 

@@ -19,3 +19,18 @@ jobs:
         run: |
           python3 scripts/generate_eterna_cube.py
           python3 scripts/validate_luts.py
+
+  ios-build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & Test LutCameraIOS (Simulator)
+        run: |
+          xcodebuild \
+            -project LutCameraIOS/LutCameraIOS.xcodeproj \
+            -scheme LutCameraIOS \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -derivedDataPath build/ios-ci \
+            CODE_SIGNING_ALLOWED=NO \
+            build-for-testing

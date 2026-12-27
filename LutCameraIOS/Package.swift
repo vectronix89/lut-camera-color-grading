@@ -13,7 +13,8 @@ let package = Package(
             path: "LutCameraIOS",
             exclude: ["Info.plist", "Resources/SampleLuts"],
             resources: [
-                .copy("Resources/SampleLuts/eterna_sample_33.cube")
+                .copy("Resources/SampleLuts/eterna_sample_33.cube"),
+                .copy("Resources/SampleLuts/classic_chrome_33.cube")
             ]
         )
     ]
