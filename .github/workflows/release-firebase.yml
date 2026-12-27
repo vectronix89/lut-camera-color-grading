@@ -106,10 +106,12 @@ jobs:
 
       - name: Select Xcode
         run: |
-          if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
-            sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          LATEST_XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$LATEST_XCODE" ] && [ -d "$LATEST_XCODE/Contents/Developer" ]; then
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
           fi
           xcodebuild -version
+          swift --version
 
       - name: Build iOS Release (.ipa) & Optional Firebase Distribution
         env:
@@ -146,12 +148,15 @@ jobs:
             cp "$SIGNED_IPA" "build/ios/release/LutCameraIOS-${RELEASE_VERSION}.ipa"
           else
             echo "No iOS signing secrets configured; building unsigned Release device IPA + simulator bundle."
+            SPM_DIR="$GITHUB_WORKSPACE/build/ios-spm"
+            mkdir -p "$SPM_DIR"
             xcodebuild \
               -project LutCameraIOS/LutCameraIOS.xcodeproj \
               -scheme LutCameraIOS \
               -configuration Release \
               -sdk iphoneos \
               -derivedDataPath build/ios-device \
+              -clonedSourcePackagesDirPath "$SPM_DIR" \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
@@ -174,6 +179,7 @@ jobs:
               -configuration Release \
               -sdk iphonesimulator \
               -derivedDataPath build/ios-sim \
+              -clonedSourcePackagesDirPath "$SPM_DIR" \
               CODE_SIGNING_ALLOWED=NO \
               build
 
