@@ -3,8 +3,9 @@
 This guide covers building release **iOS `.ipa`** and **Android `.apk`** artifacts and distributing private builds through **Firebase App Distribution**, either locally on macOS/Linux or remotely from an Android phone via **GitHub Actions** (`.github/workflows/release-firebase.yml`).
 
 ## 1. Triggering Cloud Builds from Your Phone (GitHub Actions)
-- Workflow file: `.github/workflows/release-firebase.yml`
-- Triggers automatically on pushing any tag matching `v*` (e.g., `v0.2.0`) or manually via **Actions -> Build & Distribute IPA/APK to Firebase -> Run workflow** in GitHub mobile/web.
+- Separate workflow files so iOS and Android can be released independently:
+  - **iOS only:** `.github/workflows/release-ios.yml` — triggers on tag `ios-v*` (e.g., `ios-v0.2.1`), unified tag `v*`, or manual **Actions -> Release iOS (IPA & Firebase) -> Run workflow** (with optional `release_tag` such as `v0.2.1` to attach directly without building Android).
+  - **Android only:** `.github/workflows/release-android.yml` — triggers on tag `android-v*` (e.g., `android-v0.2.1`), unified tag `v*`, or manual **Actions -> Release Android (APK & Firebase) -> Run workflow**.
 - Configure repository **Settings -> Secrets and variables -> Actions**:
   - `FIREBASE_ANDROID_APP_ID`: Firebase Android App ID
   - `FIREBASE_IOS_APP_ID`: Firebase iOS App ID (default fallback read from `LutCameraIOS/LutCameraIOS/GoogleService-Info.plist`: `1:1072990121363:ios:ee9fd96e1bf56939b64c66`, bundle ID `com.vectronix89.lutcamera`)
