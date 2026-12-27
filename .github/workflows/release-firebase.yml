@@ -10,6 +10,20 @@ on:
         description: "Firebase App Distribution tester groups (comma-separated)"
         required: false
         default: "internal-testers"
+      macos_runner:
+        description: "macOS runner label for iOS build"
+        required: false
+        default: "macos-15"
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-26
+          - macos-latest
+
+concurrency:
+  group: release-firebase-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android-apk:
@@ -86,7 +100,7 @@ jobs:
   build-ios-ipa:
     permissions:
       contents: write
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
 

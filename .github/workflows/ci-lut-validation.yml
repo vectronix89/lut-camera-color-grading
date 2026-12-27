@@ -5,6 +5,11 @@ on:
     branches: [ "**" ]
   pull_request:
     branches: [ "**" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-lut-validation-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate-assets:
@@ -21,7 +26,8 @@ jobs:
           python3 scripts/validate_luts.py
 
   ios-build-and-test:
-    runs-on: macos-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Build & Test LutCameraIOS (Simulator)
