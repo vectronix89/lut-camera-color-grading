@@ -11,7 +11,7 @@ let package = Package(
         .target(
             name: "LutCameraIOSCore",
             path: "LutCameraIOS",
-            exclude: ["Info.plist", "Resources/SampleLuts"],
+            exclude: ["Info.plist", "GoogleService-Info.plist", "Resources/SampleLuts"],
             resources: [
                 .copy("Resources/SampleLuts/eterna_sample_33.cube"),
                 .copy("Resources/SampleLuts/classic_chrome_33.cube")

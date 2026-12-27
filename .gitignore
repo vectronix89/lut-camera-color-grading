@@ -1,6 +1,7 @@
 # Build & IDE artifacts
 build/
 .build/
+.swiftpm/
 .DS_Store
 *.xcworkspace/xcuserdata/
 *.xcuserdatad/

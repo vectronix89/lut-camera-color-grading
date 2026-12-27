@@ -103,4 +103,15 @@ final class CubeLutParserTests: XCTestCase {
         XCTAssertEqual(offset.x, 0.0, accuracy: 0.0001)
         XCTAssertEqual(offset.y, (1.0 - 720.0 / 1280.0) * 0.5, accuracy: 0.0001)
     }
+
+    func testFirebaseGoogleServiceInfoBundledAndMatchesBundleId() throws {
+        let plistURL = try XCTUnwrap(Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist"))
+        let data = try Data(contentsOf: plistURL)
+        let raw = try PropertyListSerialization.propertyList(from: data, format: nil)
+        let dict = try XCTUnwrap(raw as? [String: Any])
+        XCTAssertEqual(dict["BUNDLE_ID"] as? String, "com.vectronix89.lutcamera")
+        XCTAssertEqual(Bundle.main.bundleIdentifier, "com.vectronix89.lutcamera")
+        XCTAssertEqual(dict["PROJECT_ID"] as? String, "lut-camera-color-grading")
+        XCTAssertEqual(dict["GOOGLE_APP_ID"] as? String, "1:1072990121363:ios:ee9fd96e1bf56939b64c66")
+    }
 }
