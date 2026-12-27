@@ -18,6 +18,7 @@ struct LutGradingView: View {
 
     // LUT state
     @State private var activePresetName: String = "Eterna Cinema"
+    @State private var isOriginalSelected: Bool = false
     @State private var intensity: Double = 0.85
     @State private var splitRatio: CGFloat = 0.5
     @State private var statusMessage: String = "Memuat preset Eterna Cinema..."
@@ -69,6 +70,11 @@ struct LutGradingView: View {
                 VStack(spacing: 14) {
                     previewSection
 
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                     Toggle("Live Camera (Metal)", isOn: $isLiveCameraMode)
                         .onChange(of: isLiveCameraMode) { enabled in
                             if enabled {
@@ -95,11 +101,6 @@ struct LutGradingView: View {
                     if isExporting || exportProgress > 0 {
                         exportProgressSection
                     }
-
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding()
             }
@@ -162,7 +163,7 @@ struct LutGradingView: View {
         if isLiveCameraMode {
             LiveCameraMetalPreview(
                 engine: engine,
-                lutTexture: activePresetName == "Original" ? nil : activeLutTexture,
+                lutTexture: isOriginalSelected ? nil : activeLutTexture,
                 lutSize: activeLutSize,
                 intensity: Float(intensity),
                 domainMin: activeDomainMin,
@@ -272,6 +273,7 @@ struct LutGradingView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 Button("Original") {
+                    isOriginalSelected = true
                     activePresetName = "Original"
                     activeLutTexture = nil
                     activeDomainMin = SIMD3<Float>(0, 0, 0)
@@ -280,21 +282,21 @@ struct LutGradingView: View {
                     statusMessage = "Menampilkan gambar asli (tanpa LUT)."
                 }
                 .buttonStyle(.bordered)
-                .tint(activePresetName == "Original" ? .accentColor : .secondary)
+                .tint(isOriginalSelected ? .accentColor : .secondary)
 
                 Button("Eterna Cinema") {
                     loadBundledEterna()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(activePresetName == "Eterna Cinema" ? .accentColor : .gray)
+                .tint(!isOriginalSelected && activePresetName == "Eterna Cinema" ? .accentColor : .gray)
 
                 Button("Classic Chrome") {
                     loadBundledClassicChrome()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(activePresetName == "Classic Chrome" ? .accentColor : .gray)
+                .tint(!isOriginalSelected && activePresetName == "Classic Chrome" ? .accentColor : .gray)
 
-                if activePresetName != "Original"
+                if !isOriginalSelected
                     && activePresetName != "Eterna Cinema"
                     && activePresetName != "Classic Chrome" {
                     Text("Custom: \(activePresetName)")
@@ -507,7 +509,7 @@ struct LutGradingView: View {
 
                 let snapshot = await MainActor.run {
                     (
-                        preset: activePresetName,
+                        isOriginal: isOriginalSelected,
                         tex: activeLutTexture,
                         size: activeLutSize,
                         amount: Float(intensity),
@@ -518,7 +520,7 @@ struct LutGradingView: View {
 
                 if let frame = frameImage {
                     let graded: UIImage = await Task.detached(priority: .userInitiated) {
-                        if snapshot.preset == "Original" || snapshot.tex == nil || snapshot.amount <= 0.0001 {
+                        if snapshot.isOriginal || snapshot.tex == nil || snapshot.amount <= 0.0001 {
                             return frame
                         }
                         return currentEngine?.apply(
@@ -623,7 +625,7 @@ struct LutGradingView: View {
         let resolution = selectedResolution
         statusMessage = "Mengekspor video (\(resolution.label)) dengan 3D LUT..."
 
-        let lutTex = activePresetName == "Original" ? nil : activeLutTexture
+        let lutTex = isOriginalSelected ? nil : activeLutTexture
         VideoLutExporter.exportVideo(
             sourceURL: sourceURL,
             engine: engine,
@@ -675,7 +677,7 @@ struct LutGradingView: View {
         }
 
         let finalImage: UIImage
-        if activePresetName == "Original" || activeLutTexture == nil {
+        if isOriginalSelected || activeLutTexture == nil {
             finalImage = rawSnapshot
         } else {
             finalImage = engine?.apply(
@@ -743,6 +745,7 @@ struct LutGradingView: View {
         }
         do {
             let parsed = try CubeLutParser.parse(url: url)
+            isOriginalSelected = false
             activePresetName = "Classic Chrome"
             intensity = 0.80
             activeLutSize = parsed.size
@@ -763,6 +766,7 @@ struct LutGradingView: View {
         }
         do {
             let parsed = try CubeLutParser.parse(url: url)
+            isOriginalSelected = false
             activePresetName = "Eterna Cinema"
             activeLutSize = parsed.size
             activeDomainMin = parsed.domainMin
@@ -778,21 +782,35 @@ struct LutGradingView: View {
     private func loadExternalCube(url: URL) {
         do {
             let parsed = try CubeLutParser.parse(url: url)
+            guard let tex = engine?.makeLutTexture(from: parsed) else {
+                statusMessage = "Gagal membuat tekstur Metal 3D LUT (\(parsed.size)^3)."
+                resultSucceeded = false
+                resultMessage = statusMessage
+                showResultAlert = true
+                return
+            }
+            isOriginalSelected = false
             activePresetName = parsed.title
             activeLutSize = parsed.size
             activeDomainMin = parsed.domainMin
             activeDomainMax = parsed.domainMax
-            activeLutTexture = engine?.makeLutTexture(from: parsed)
+            activeLutTexture = tex
+            if intensity < 0.05 {
+                intensity = 0.85
+            }
             renderCurrentImage()
             statusMessage = "Loaded .cube: \(parsed.title) (\(parsed.size)^3)"
         } catch {
             statusMessage = "Gagal memuat .cube: \(error.localizedDescription)"
+            resultSucceeded = false
+            resultMessage = statusMessage
+            showResultAlert = true
         }
     }
 
     private func renderCurrentImage() {
         renderTask?.cancel()
-        if activePresetName == "Original" || activeLutTexture == nil || intensity <= 0.0001 {
+        if isOriginalSelected || activeLutTexture == nil || intensity <= 0.0001 {
             gradedImage = originalImage
             return
         }

@@ -1,5 +1,6 @@
 import CoreGraphics
 import ImageIO
+import UIKit
 import XCTest
 @testable import LutCameraIOS
 
@@ -113,5 +114,86 @@ final class CubeLutParserTests: XCTestCase {
         XCTAssertEqual(Bundle.main.bundleIdentifier, "com.vectronix89.lutcamera")
         XCTAssertEqual(dict["PROJECT_ID"] as? String, "lut-camera-color-grading")
         XCTAssertEqual(dict["GOOGLE_APP_ID"] as? String, "1:1072990121363:ios:ee9fd96e1bf56939b64c66")
+    }
+
+    func testParseCommercialCubeWithMetadataAndNonUtf8Encoding() throws {
+        let sample = """
+        # Presetpro © 2026
+        CREATED_BY "PresetPro"
+        TITLE "Presetpro - 4K Cinematic"
+        LUT_3D_SIZE 2
+        DOMAIN_MIN 0.0 0.0 0.0
+        DOMAIN_MAX 1.0 1.0 1.0
+        1.0 0.0 0.0
+        0.0 0.0 0.0
+        1.0 1.0 0.0
+        0.0 1.0 0.0
+        1.0 0.0 1.0
+        0.0 0.0 1.0
+        1.0 1.0 1.0
+        0.0 1.0 1.0
+        """
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Presetpro_Test.cube")
+        let latin1Data = try XCTUnwrap(sample.data(using: .windowsCP1252))
+        try latin1Data.write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let parsed = try CubeLutParser.parse(url: tempURL)
+        XCTAssertEqual(parsed.title, "Presetpro - 4K Cinematic")
+        XCTAssertEqual(parsed.size, 2)
+        XCTAssertEqual(parsed.rgbaValues.count, 32)
+    }
+
+    func testMetalLutEngineActuallyGradesImagePixelsOnSimulator() throws {
+        let engine = try XCTUnwrap(MetalLutEngine())
+        // 2x2x2 LUT that swaps Red -> Blue and maps pure red (1,0,0) -> pure blue (0,0,1)
+        let swapLutText = """
+        TITLE "SwapRB"
+        LUT_3D_SIZE 2
+        0.0 0.0 0.0
+        0.0 0.0 1.0
+        0.0 1.0 0.0
+        0.0 1.0 1.0
+        1.0 0.0 0.0
+        1.0 0.0 1.0
+        1.0 1.0 0.0
+        1.0 1.0 1.0
+        """
+        let parsed = try CubeLutParser.parse(text: swapLutText)
+        let tex = try XCTUnwrap(engine.makeLutTexture(from: parsed))
+
+        // Create a solid red UIImage via UIGraphicsImageRenderer (same path as app UI)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16))
+        let redImage = renderer.image { ctx in
+            UIColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+
+        let graded = try XCTUnwrap(engine.apply(
+            lutTexture: tex,
+            lutSize: parsed.size,
+            intensity: 1.0,
+            domainMin: parsed.domainMin,
+            domainMax: parsed.domainMax,
+            to: redImage
+        ))
+
+        let cg = try XCTUnwrap(graded.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let ctx = try XCTUnwrap(CGContext(
+            data: &pixel,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        // Pure red input (255, 0, 0) must become pure blue output (0, 0, 255) — proves GPU grading + RGB channel order!
+        XCTAssertLessThan(pixel[0], 15, "Red channel should be near 0, got \(pixel[0])")
+        XCTAssertLessThan(pixel[1], 15, "Green channel should be near 0, got \(pixel[1])")
+        XCTAssertGreaterThan(pixel[2], 240, "Blue channel should be near 255, got \(pixel[2])")
     }
 }

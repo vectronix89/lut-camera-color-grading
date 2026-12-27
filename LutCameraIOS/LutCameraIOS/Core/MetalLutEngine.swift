@@ -54,17 +54,19 @@ final class MetalLutEngine {
         let size = lut.size
         let desc = MTLTextureDescriptor()
         desc.textureType = .type3D
-        desc.pixelFormat = .rgba32Float
+        desc.pixelFormat = .rgba16Float
         desc.width = size
         desc.height = size
         desc.depth = size
+        desc.storageMode = .shared
         desc.usage = [.shaderRead]
 
         guard let texture = device.makeTexture(descriptor: desc) else { return nil }
-        let bytesPerRow = size * 4 * MemoryLayout<Float>.stride
+        let halfValues = lut.rgbaValues.map { Self.floatToHalfBits($0) }
+        let bytesPerRow = size * 4 * MemoryLayout<UInt16>.stride
         let bytesPerImage = bytesPerRow * size
 
-        lut.rgbaValues.withUnsafeBytes { rawPtr in
+        halfValues.withUnsafeBytes { rawPtr in
             guard let base = rawPtr.baseAddress else { return }
             texture.replace(
                 region: MTLRegionMake3D(0, 0, 0, size, size, size),
@@ -193,13 +195,8 @@ final class MetalLutEngine {
             return image
         }
         let normalizedImage = image.normalizedOrientation()
-        guard let cgImage = normalizedImage.cgImage else { return image }
-
-        let options: [MTKTextureLoader.Option: Any] = [
-            .SRGB: false,
-            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue)
-        ]
-        guard let srcTexture = try? textureLoader.newTexture(cgImage: cgImage, options: options) else {
+        guard let cgImage = normalizedImage.cgImage,
+              let srcTexture = makeSourceTexture(from: cgImage) else {
             return image
         }
 
@@ -209,6 +206,7 @@ final class MetalLutEngine {
             height: srcTexture.height,
             mipmapped: false
         )
+        outDesc.storageMode = .shared
         outDesc.usage = [.renderTarget, .shaderRead]
         guard let outTexture = device.makeTexture(descriptor: outDesc) else { return image }
 
@@ -222,15 +220,110 @@ final class MetalLutEngine {
             destinationTexture: outTexture
         )
 
-        guard let ciImage = CIImage(mtlTexture: outTexture, options: [.colorSpace: CGColorSpaceCreateDeviceRGB()]) else {
-            return image
+        return makeUIImage(fromBGRA8Texture: outTexture, scale: normalizedImage.scale) ?? image
+    }
+
+    private func makeSourceTexture(from cgImage: CGImage) -> MTLTexture? {
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return nil }
+
+        let bytesPerRow = width * 4
+        var rgbaBytes = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+
+        guard let context = CGContext(
+            data: &rgbaBytes,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return nil
         }
-        let flipped = ciImage.transformed(by: CGAffineTransform(scaleX: 1, y: -1)
-            .translatedBy(x: 0, y: -CGFloat(outTexture.height)))
-        guard let outputCG = ciContext.createCGImage(flipped, from: flipped.extent) else {
-            return image
+
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        desc.storageMode = .shared
+        desc.usage = [.shaderRead]
+        guard let texture = device.makeTexture(descriptor: desc) else { return nil }
+
+        rgbaBytes.withUnsafeBytes { rawPtr in
+            guard let base = rawPtr.baseAddress else { return }
+            texture.replace(
+                region: MTLRegionMake2D(0, 0, width, height),
+                mipmapLevel: 0,
+                withBytes: base,
+                bytesPerRow: bytesPerRow
+            )
         }
-        return UIImage(cgImage: outputCG, scale: normalizedImage.scale, orientation: .up)
+        return texture
+    }
+
+    private func makeUIImage(fromBGRA8Texture texture: MTLTexture, scale: CGFloat) -> UIImage? {
+        let width = texture.width
+        let height = texture.height
+        guard width > 0, height > 0 else { return nil }
+
+        let bytesPerRow = width * 4
+        var bgraBytes = [UInt8](repeating: 0, count: bytesPerRow * height)
+        texture.getBytes(
+            &bgraBytes,
+            bytesPerRow: bytesPerRow,
+            from: MTLRegionMake2D(0, 0, width, height),
+            mipmapLevel: 0
+        )
+
+        let data = Data(bgraBytes)
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(
+            rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        )
+        guard let outputCG = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo,
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        ) else {
+            return nil
+        }
+        return UIImage(cgImage: outputCG, scale: scale, orientation: .up)
+    }
+
+    static func floatToHalfBits(_ value: Float) -> UInt16 {
+        #if arch(arm64)
+        return Float16(value).bitPattern
+        #else
+        let bits = value.bitPattern
+        let sign = UInt16((bits >> 16) & 0x8000)
+        let exp = Int((bits >> 23) & 0xFF) - 127 + 15
+        let mantissa = bits & 0x007FFFFF
+        if exp <= 0 {
+            if exp < -10 { return sign }
+            let m = (mantissa | 0x00800000) >> UInt32(1 - exp)
+            return sign | UInt16((m + 0x00001000) >> 13)
+        } else if exp >= 31 {
+            return sign | 0x7C00
+        }
+        return sign | UInt16(exp << 10) | UInt16((mantissa + 0x00001000) >> 13)
+        #endif
     }
 
     static func aspectFillUVTransform(
@@ -254,19 +347,20 @@ final class MetalLutEngine {
     private static func createFallback3DTexture(device: MTLDevice) -> MTLTexture? {
         let desc = MTLTextureDescriptor()
         desc.textureType = .type3D
-        desc.pixelFormat = .rgba32Float
+        desc.pixelFormat = .rgba16Float
         desc.width = 2
         desc.height = 2
         desc.depth = 2
+        desc.storageMode = .shared
         desc.usage = [.shaderRead]
         guard let texture = device.makeTexture(descriptor: desc) else { return nil }
-        let identity: [Float] = [
+        let identity: [UInt16] = [
             0, 0, 0, 1,  1, 0, 0, 1,
             0, 1, 0, 1,  1, 1, 0, 1,
             0, 0, 1, 1,  1, 0, 1, 1,
             0, 1, 1, 1,  1, 1, 1, 1
-        ]
-        let bytesPerRow = 2 * 4 * MemoryLayout<Float>.stride
+        ].map { floatToHalfBits(Float($0)) }
+        let bytesPerRow = 2 * 4 * MemoryLayout<UInt16>.stride
         let bytesPerImage = bytesPerRow * 2
         identity.withUnsafeBytes { rawPtr in
             guard let base = rawPtr.baseAddress else { return }
