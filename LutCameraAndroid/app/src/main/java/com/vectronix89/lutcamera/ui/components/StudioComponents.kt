@@ -46,6 +46,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -446,6 +448,7 @@ fun LutControlDeck(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val intensityPercent = (controller.lutIntensity * 100f).roundToInt()
 
     Column(
@@ -494,12 +497,12 @@ fun LutControlDeck(
             StudioSelectableChip(
                 label = "Eterna Cinema",
                 selected = controller.selection == ActiveLutSelection.ETERNA,
-                onClick = { onStatus(controller.selectBundled(context, ActiveLutSelection.ETERNA)) }
+                onClick = { scope.launch { onStatus(controller.selectBundled(context, ActiveLutSelection.ETERNA)) } }
             )
             StudioSelectableChip(
                 label = "Classic Chrome",
                 selected = controller.selection == ActiveLutSelection.CLASSIC_CHROME,
-                onClick = { onStatus(controller.selectBundled(context, ActiveLutSelection.CLASSIC_CHROME)) }
+                onClick = { scope.launch { onStatus(controller.selectBundled(context, ActiveLutSelection.CLASSIC_CHROME)) } }
             )
             val customName = controller.customLutName
             if (customName != null) {

@@ -112,7 +112,7 @@ fun CameraXLiveLutView(
             GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
                 setRenderer(renderer)
-                renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
             }
         },
         update = { glView ->
@@ -200,6 +200,7 @@ internal class CameraLutGlRenderer(
         pendingLut = lut
         pendingIntensity = intensity
         lutDirty = true
+        glSurfaceView?.requestRender()
     }
 
     fun updateCameraConfig(lensFacing: Int, resolution: VideoExportResolution) {
@@ -360,12 +361,8 @@ internal class CameraLutGlRenderer(
 
     private fun updateOrientationMatrix(width: Int, height: Int) {
         Matrix.setIdentityM(orientationTexMatrix, 0)
-        if (height >= width) {
-            Matrix.translateM(orientationTexMatrix, 0, 0.5f, 0.5f, 0f)
-            Matrix.rotateM(orientationTexMatrix, 0, -90f, 0f, 0f, 1f)
-            Matrix.scaleM(orientationTexMatrix, 0, -1f, 1f, 1f)
-            Matrix.translateM(orientationTexMatrix, 0, -0.5f, -0.5f, 0f)
-        }
+        // SurfaceTexture.getTransformMatrix already accounts for sensor orientation with CameraX targetRotation.
+        // Only apply horizontal mirror for front-facing camera preview.
         if (desiredLensFacing == CameraSelector.LENS_FACING_FRONT) {
             Matrix.translateM(orientationTexMatrix, 0, 0.5f, 0.5f, 0f)
             Matrix.scaleM(orientationTexMatrix, 0, -1f, 1f, 1f)

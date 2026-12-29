@@ -554,17 +554,16 @@ fun LiveCameraScreen(
                 )
             }
         } else {
-            Row(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(DarkroomColors.ScrimDark)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -584,19 +583,23 @@ fun LiveCameraScreen(
                     )
                 }
 
-                ShutterToggleButton(
-                    mode = captureMode,
-                    isRecording = isRecordingVideo,
-                    isBusy = isCapturingPhoto || isFinalizingVideo,
-                    enabled = hasCameraPermission,
-                    onClick = ::triggerCaptureToggle
-                )
+                Box(modifier = Modifier.align(Alignment.Center)) {
+                    ShutterToggleButton(
+                        mode = captureMode,
+                        isRecording = isRecordingVideo,
+                        isBusy = isCapturingPhoto || isFinalizingVideo,
+                        enabled = hasCameraPermission,
+                        onClick = ::triggerCaptureToggle
+                    )
+                }
 
-                GearToggleButton(
-                    isOpen = showConfigDrawer,
-                    enabled = !isRecordingVideo,
-                    onClick = { showConfigDrawer = !showConfigDrawer }
-                )
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    GearToggleButton(
+                        isOpen = showConfigDrawer,
+                        enabled = !isRecordingVideo,
+                        onClick = { showConfigDrawer = !showConfigDrawer }
+                    )
+                }
             }
         }
     }

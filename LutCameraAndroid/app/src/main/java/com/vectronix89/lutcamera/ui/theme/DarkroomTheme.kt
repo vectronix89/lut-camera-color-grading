@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.vectronix89.lutcamera.R
 import com.vectronix89.lutcamera.lut.CubeLutData
 import com.vectronix89.lutcamera.lut.CubeLutParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -110,7 +112,7 @@ class StudioLutController {
     private var cachedEterna: CubeLutData? = null
     private var cachedClassicChrome: CubeLutData? = null
 
-    fun ensureDefaultLoaded(context: Context): StudioStatus? {
+    suspend fun ensureDefaultLoaded(context: Context): StudioStatus? {
         if (activeLut != null || selection == ActiveLutSelection.ORIGINAL) return null
         return selectBundled(context, ActiveLutSelection.ETERNA)
     }
@@ -122,7 +124,7 @@ class StudioLutController {
         return StudioStatus("Mode Asli aktif tanpa 3D LUT.", StatusTone.NEUTRAL)
     }
 
-    fun selectBundled(context: Context, target: ActiveLutSelection): StudioStatus {
+    suspend fun selectBundled(context: Context, target: ActiveLutSelection): StudioStatus {
         val (resId, label) = when (target) {
             ActiveLutSelection.ETERNA -> R.raw.eterna_sample_33 to "Eterna Cinema"
             ActiveLutSelection.CLASSIC_CHROME -> R.raw.classic_chrome_33 to "Classic Chrome"
@@ -139,11 +141,14 @@ class StudioLutController {
             activeLutName = label
             StudioStatus("LUT $label aktif (${cached.size}^3).", StatusTone.SUCCESS)
         } else {
-            runCatching {
-                context.resources.openRawResource(resId).use { input ->
-                    CubeLutParser.parse(input, fallbackTitle = label)
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.resources.openRawResource(resId).use { input ->
+                        CubeLutParser.parse(input, fallbackTitle = label)
+                    }
                 }
-            }.fold(
+            }
+            result.fold(
                 onSuccess = { parsed ->
                     if (target == ActiveLutSelection.ETERNA) cachedEterna = parsed
                     if (target == ActiveLutSelection.CLASSIC_CHROME) cachedClassicChrome = parsed

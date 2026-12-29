@@ -7,6 +7,7 @@ Package.resolved
 *.xcworkspace/xcuserdata/
 *.xcuserdatad/
 .gradle/
+.idea/
 local.properties
 app/build/
 captures/

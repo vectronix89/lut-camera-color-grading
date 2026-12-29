@@ -34,21 +34,82 @@ object CubeLutParser {
 
     fun parseText(rawText: String, fallbackTitle: String = "Custom 3D LUT"): CubeLutData {
         val cleaned = if (rawText.startsWith("\uFEFF")) rawText.substring(1) else rawText
-        val lines = cleaned.lineSequence()
 
         var title = fallbackTitle.ifBlank { "Custom 3D LUT" }
         var lutSize: Int? = null
         var lut1DSize: Int? = null
         var domainMin = floatArrayOf(0f, 0f, 0f)
         var domainMax = floatArrayOf(1f, 1f, 1f)
-        val values = ArrayList<Float>()
+        var data: FloatArray? = null
+        var dataCount = 0
+        var fallbackValues: ArrayList<Float>? = null
 
-        for (rawLine in lines) {
-            val hashIdx = rawLine.indexOf('#')
-            val withoutComment = if (hashIdx >= 0) rawLine.substring(0, hashIdx) else rawLine
-            val line = withoutComment.trim()
-            if (line.isEmpty()) continue
+        val len = cleaned.length
+        var lineStart = 0
+        while (lineStart < len) {
+            var lineEnd = cleaned.indexOf('\n', lineStart)
+            if (lineEnd < 0) lineEnd = len
+            var end = lineEnd
+            if (end > lineStart && cleaned[end - 1] == '\r') end--
 
+            // Strip inline '#' comments without allocating full substring unless needed
+            var start = lineStart
+            lineStart = lineEnd + 1
+            while (start < end && cleaned[start] <= ' ') start++
+            if (start >= end || cleaned[start] == '#') continue
+
+            var hashIdx = -1
+            for (k in start until end) {
+                if (cleaned[k] == '#') {
+                    hashIdx = k
+                    break
+                }
+            }
+            if (hashIdx >= 0) end = hashIdx
+            while (end > start && cleaned[end - 1] <= ' ') end--
+            if (start >= end) continue
+
+            val firstChar = cleaned[start]
+            val isNumericLine = (firstChar in '0'..'9') || firstChar == '-' || firstChar == '+' || firstChar == '.'
+            if (isNumericLine) {
+                // Fast zero-regex parsing of 3 floats per line
+                var idx = start
+                val rEnd = scanTokenEnd(cleaned, idx, end)
+                val r = parseFloatSlice(cleaned, idx, rEnd)
+                    ?: throw IllegalArgumentException("Baris RGB tidak valid: ${cleaned.substring(start, end)}")
+                idx = skipSpaces(cleaned, rEnd, end)
+                val gEnd = scanTokenEnd(cleaned, idx, end)
+                val g = parseFloatSlice(cleaned, idx, gEnd)
+                    ?: throw IllegalArgumentException("Baris RGB tidak valid: ${cleaned.substring(start, end)}")
+                idx = skipSpaces(cleaned, gEnd, end)
+                val bEnd = scanTokenEnd(cleaned, idx, end)
+                val b = parseFloatSlice(cleaned, idx, bEnd)
+                    ?: throw IllegalArgumentException("Baris RGB tidak valid: ${cleaned.substring(start, end)}")
+
+                val cr = r.coerceIn(0f, 1f)
+                val cg = g.coerceIn(0f, 1f)
+                val cb = b.coerceIn(0f, 1f)
+                val arr = data
+                if (arr != null && dataCount + 3 <= arr.size) {
+                    arr[dataCount++] = cr
+                    arr[dataCount++] = cg
+                    arr[dataCount++] = cb
+                } else {
+                    val list = fallbackValues ?: ArrayList<Float>(if (arr != null) arr.size + 1024 else 4096).also { l ->
+                        if (arr != null) {
+                            for (j in 0 until dataCount) l.add(arr[j])
+                            data = null
+                        }
+                        fallbackValues = l
+                    }
+                    list.add(cr)
+                    list.add(cg)
+                    list.add(cb)
+                }
+                continue
+            }
+
+            val line = cleaned.substring(start, end)
             val upper = line.uppercase()
             when {
                 upper.startsWith("TITLE") -> {
@@ -56,20 +117,22 @@ object CubeLutParser {
                     if (rest.isNotEmpty()) title = rest
                 }
                 upper.startsWith("LUT_3D_SIZE") -> {
-                    val parts = line.split(Regex("\\s+"))
+                    val parts = line.split(WHITESPACE_REGEX)
                     require(parts.size >= 2) { "Header LUT_3D_SIZE tidak valid." }
                     val parsed = parts[1].toIntOrNull()
                         ?: throw IllegalArgumentException("Ukuran LUT_3D_SIZE tidak valid: ${parts[1]}")
                     require(parsed >= 2) { "Ukuran LUT_3D_SIZE tidak valid: $parsed" }
                     lutSize = parsed
-                    values.ensureCapacity(parsed * parsed * parsed * 3)
+                    if (fallbackValues == null && data == null) {
+                        data = FloatArray(parsed * parsed * parsed * 3)
+                    }
                 }
                 upper.startsWith("LUT_1D_SIZE") -> {
-                    val parts = line.split(Regex("\\s+"))
+                    val parts = line.split(WHITESPACE_REGEX)
                     lut1DSize = parts.getOrNull(1)?.toIntOrNull()
                 }
                 upper.startsWith("DOMAIN_MIN") -> {
-                    val parts = line.split(Regex("\\s+"))
+                    val parts = line.split(WHITESPACE_REGEX)
                     if (parts.size >= 4) {
                         val x = parts[1].toFloatOrNull()
                         val y = parts[2].toFloatOrNull()
@@ -80,7 +143,7 @@ object CubeLutParser {
                     }
                 }
                 upper.startsWith("DOMAIN_MAX") -> {
-                    val parts = line.split(Regex("\\s+"))
+                    val parts = line.split(WHITESPACE_REGEX)
                     if (parts.size >= 4) {
                         val x = parts[1].toFloatOrNull()
                         val y = parts[2].toFloatOrNull()
@@ -91,17 +154,7 @@ object CubeLutParser {
                     }
                 }
                 else -> {
-                    val parts = line.split(Regex("\\s+"))
-                    val first = parts.firstOrNull()?.toFloatOrNull()
                     // Skip non-numeric metadata keywords (e.g. CREATED_BY, COPYRIGHT, LUT_3D_INPUT_RANGE)
-                    if (first == null) continue
-                    require(parts.size >= 3) { "Baris RGB tidak valid: $line" }
-                    val r = parts[0].toFloatOrNull() ?: throw IllegalArgumentException("Baris RGB tidak valid: $line")
-                    val g = parts[1].toFloatOrNull() ?: throw IllegalArgumentException("Baris RGB tidak valid: $line")
-                    val b = parts[2].toFloatOrNull() ?: throw IllegalArgumentException("Baris RGB tidak valid: $line")
-                    values.add(r.coerceIn(0f, 1f))
-                    values.add(g.coerceIn(0f, 1f))
-                    values.add(b.coerceIn(0f, 1f))
                 }
             }
         }
@@ -115,22 +168,31 @@ object CubeLutParser {
         }
 
         val expected = size * size * size * 3
-        val finalValues = when {
-            values.size == expected -> values
-            lut1DSize != null && values.size == lut1DSize * 3 + expected -> {
-                values.subList(lut1DSize * 3, values.size)
+        val finalArray: FloatArray = if (data != null && fallbackValues == null) {
+            if (dataCount != expected) {
+                throw IllegalArgumentException(
+                    "Jumlah entri RGB tidak sesuai: ekspektasi $expected, ditemukan $dataCount"
+                )
             }
-            else -> throw IllegalArgumentException(
-                "Jumlah entri RGB tidak sesuai: ekspektasi $expected, ditemukan ${values.size}"
-            )
+            data!!
+        } else {
+            val list = fallbackValues ?: emptyList()
+            when {
+                list.size == expected -> FloatArray(expected) { list[it] }
+                lut1DSize != null && list.size == lut1DSize * 3 + expected -> {
+                    val offset = lut1DSize * 3
+                    FloatArray(expected) { list[offset + it] }
+                }
+                else -> throw IllegalArgumentException(
+                    "Jumlah entri RGB tidak sesuai: ekspektasi $expected, ditemukan ${list.size}"
+                )
+            }
         }
 
-        val buffer = ByteBuffer.allocateDirect(finalValues.size * 4)
+        val buffer = ByteBuffer.allocateDirect(finalArray.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
-        for (v in finalValues) {
-            buffer.put(v)
-        }
+        buffer.put(finalArray)
         buffer.position(0)
 
         return CubeLutData(
@@ -140,6 +202,25 @@ object CubeLutParser {
             domainMin = domainMin,
             domainMax = domainMax
         )
+    }
+
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
+    private fun scanTokenEnd(s: String, start: Int, limit: Int): Int {
+        var i = start
+        while (i < limit && s[i] > ' ') i++
+        return i
+    }
+
+    private fun skipSpaces(s: String, start: Int, limit: Int): Int {
+        var i = start
+        while (i < limit && s[i] <= ' ') i++
+        return i
+    }
+
+    private fun parseFloatSlice(s: String, start: Int, end: Int): Float? {
+        if (start >= end) return null
+        return s.substring(start, end).toFloatOrNull()
     }
 
     private fun decodeText(bytes: ByteArray): String {
