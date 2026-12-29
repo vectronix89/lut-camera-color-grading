@@ -70,7 +70,7 @@ jobs:
         run: gradle assembleRelease
 
       - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: LutCameraAndroid-release-apk
           path: LutCameraAndroid/app/build/outputs/apk/release/*.apk
