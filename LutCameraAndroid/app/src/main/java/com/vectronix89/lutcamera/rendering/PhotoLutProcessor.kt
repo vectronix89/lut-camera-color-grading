@@ -1,11 +1,12 @@
 package com.vectronix89.lutcamera.rendering
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import com.vectronix89.lutcamera.lut.CubeLutData
-import kotlin.math.floor
 
 object PhotoLutProcessor {
+    /**
+     * Zero-allocation trilinear 3D LUT processor supporting custom DOMAIN_MIN/DOMAIN_MAX.
+     */
     fun applyTrilinear(source: Bitmap, lut: CubeLutData?, intensity: Float): Bitmap {
         if (lut == null || intensity <= 0.001f) {
             return source.copy(Bitmap.Config.ARGB_8888, false)
@@ -14,76 +15,97 @@ object PhotoLutProcessor {
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
+        applyTrilinearPixels(pixels, lut, intensity)
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    /**
+     * In-place ARGB pixel trilinear LUT grading (also directly testable on JVM without Android Bitmap).
+     */
+    fun applyTrilinearPixels(pixels: IntArray, lut: CubeLutData?, intensity: Float) {
+        if (lut == null || intensity <= 0.001f) return
 
         val n = lut.size
-        val maxIdx = (n - 1).toFloat()
-        val buf = lut.rgbBuffer
+        val nMinus1 = n - 1
+        val maxIdx = nMinus1.toFloat()
+        val strideG = n
+        val strideB = n * n
+        val table = lut.rgbArray
         val mixAmt = intensity.coerceIn(0f, 1f)
+        val invMix = 1f - mixAmt
 
-        fun sampleCube(ri: Int, gi: Int, bi: Int): Triple<Float, Float, Float> {
-            val idx = ((bi * n + gi) * n + ri) * 3
-            return Triple(buf.get(idx), buf.get(idx + 1), buf.get(idx + 2))
-        }
+        val minR = lut.domainMin[0]
+        val minG = lut.domainMin[1]
+        val minB = lut.domainMin[2]
+        val invSpanR = 1f / (lut.domainMax[0] - minR).coerceAtLeast(1e-5f)
+        val invSpanG = 1f / (lut.domainMax[1] - minG).coerceAtLeast(1e-5f)
+        val invSpanB = 1f / (lut.domainMax[2] - minB).coerceAtLeast(1e-5f)
+        val inv255 = 1f / 255f
 
         for (i in pixels.indices) {
             val px = pixels[i]
-            val a = Color.alpha(px)
-            val r = Color.red(px) / 255f
-            val g = Color.green(px) / 255f
-            val b = Color.blue(px) / 255f
+            val a = px and (0xFF shl 24)
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
 
-            val rx = r * maxIdx
-            val gx = g * maxIdx
-            val bx = b * maxIdx
+            val nr = ((r - minR) * invSpanR).coerceIn(0f, 1f)
+            val ng = ((g - minG) * invSpanG).coerceIn(0f, 1f)
+            val nb = ((b - minB) * invSpanB).coerceIn(0f, 1f)
 
-            val r0 = floor(rx).toInt().coerceIn(0, n - 1)
-            val g0 = floor(gx).toInt().coerceIn(0, n - 1)
-            val b0 = floor(bx).toInt().coerceIn(0, n - 1)
-            val r1 = (r0 + 1).coerceAtMost(n - 1)
-            val g1 = (g0 + 1).coerceAtMost(n - 1)
-            val b1 = (b0 + 1).coerceAtMost(n - 1)
+            val rx = nr * maxIdx
+            val gx = ng * maxIdx
+            val bx = nb * maxIdx
+
+            val r0 = rx.toInt().coerceIn(0, nMinus1)
+            val g0 = gx.toInt().coerceIn(0, nMinus1)
+            val b0 = bx.toInt().coerceIn(0, nMinus1)
+            val r1 = if (r0 < nMinus1) r0 + 1 else nMinus1
+            val g1 = if (g0 < nMinus1) g0 + 1 else nMinus1
+            val b1 = if (b0 < nMinus1) b0 + 1 else nMinus1
 
             val fr = rx - r0
             val fg = gx - g0
             val fb = bx - b0
 
-            val c000 = sampleCube(r0, g0, b0)
-            val c100 = sampleCube(r1, g0, b0)
-            val c010 = sampleCube(r0, g1, b0)
-            val c110 = sampleCube(r1, g1, b0)
-            val c001 = sampleCube(r0, g0, b1)
-            val c101 = sampleCube(r1, g0, b1)
-            val c011 = sampleCube(r0, g1, b1)
-            val c111 = sampleCube(r1, g1, b1)
+            val b0Offset = b0 * strideB
+            val b1Offset = b1 * strideB
+            val g0Offset = g0 * strideG
+            val g1Offset = g1 * strideG
 
-            fun lerp(v0: Float, v1: Float, t: Float) = v0 + (v1 - v0) * t
+            val i000 = (b0Offset + g0Offset + r0) * 3
+            val i100 = (b0Offset + g0Offset + r1) * 3
+            val i010 = (b0Offset + g1Offset + r0) * 3
+            val i110 = (b0Offset + g1Offset + r1) * 3
+            val i001 = (b1Offset + g0Offset + r0) * 3
+            val i101 = (b1Offset + g0Offset + r1) * 3
+            val i011 = (b1Offset + g1Offset + r0) * 3
+            val i111 = (b1Offset + g1Offset + r1) * 3
 
-            val r00 = lerp(c000.first, c100.first, fr)
-            val r10 = lerp(c010.first, c110.first, fr)
-            val r01 = lerp(c001.first, c101.first, fr)
-            val r11 = lerp(c011.first, c111.first, fr)
-            val rLut = lerp(lerp(r00, r10, fg), lerp(r01, r11, fg), fb)
+            val r00 = table[i000] + (table[i100] - table[i000]) * fr
+            val r10 = table[i010] + (table[i110] - table[i010]) * fr
+            val r01 = table[i001] + (table[i101] - table[i001]) * fr
+            val r11 = table[i011] + (table[i111] - table[i011]) * fr
+            val rLut = (r00 + (r10 - r00) * fg).let { low -> low + ((r01 + (r11 - r01) * fg) - low) * fb }
 
-            val g00 = lerp(c000.second, c100.second, fr)
-            val g10 = lerp(c010.second, c110.second, fr)
-            val g01 = lerp(c001.second, c101.second, fr)
-            val g11 = lerp(c011.second, c111.second, fr)
-            val gLut = lerp(lerp(g00, g10, fg), lerp(g01, g11, fg), fb)
+            val g00 = table[i000 + 1] + (table[i100 + 1] - table[i000 + 1]) * fr
+            val g10 = table[i010 + 1] + (table[i110 + 1] - table[i010 + 1]) * fr
+            val g01 = table[i001 + 1] + (table[i101 + 1] - table[i001 + 1]) * fr
+            val g11 = table[i011 + 1] + (table[i111 + 1] - table[i011 + 1]) * fr
+            val gLut = (g00 + (g10 - g00) * fg).let { low -> low + ((g01 + (g11 - g01) * fg) - low) * fb }
 
-            val b00 = lerp(c000.third, c100.third, fr)
-            val b10 = lerp(c010.third, c110.third, fr)
-            val b01 = lerp(c001.third, c101.third, fr)
-            val b11 = lerp(c011.third, c111.third, fr)
-            val bLut = lerp(lerp(b00, b10, fg), lerp(b01, b11, fg), fb)
+            val b00 = table[i000 + 2] + (table[i100 + 2] - table[i000 + 2]) * fr
+            val b10 = table[i010 + 2] + (table[i110 + 2] - table[i010 + 2]) * fr
+            val b01 = table[i001 + 2] + (table[i101 + 2] - table[i001 + 2]) * fr
+            val b11 = table[i011 + 2] + (table[i111 + 2] - table[i011 + 2]) * fr
+            val bLut = (b00 + (b10 - b00) * fg).let { low -> low + ((b01 + (b11 - b01) * fg) - low) * fb }
 
-            val outR = (lerp(r, rLut, mixAmt) * 255f).toInt().coerceIn(0, 255)
-            val outG = (lerp(g, gLut, mixAmt) * 255f).toInt().coerceIn(0, 255)
-            val outB = (lerp(b, bLut, mixAmt) * 255f).toInt().coerceIn(0, 255)
-            pixels[i] = Color.argb(a, outR, outG, outB)
-        }
-
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-            setPixels(pixels, 0, width, 0, 0, width, height)
+            val outR = ((r * invMix + rLut * mixAmt) * 255f + 0.5f).toInt().coerceIn(0, 255)
+            val outG = ((g * invMix + gLut * mixAmt) * 255f + 0.5f).toInt().coerceIn(0, 255)
+            val outB = ((b * invMix + bLut * mixAmt) * 255f + 0.5f).toInt().coerceIn(0, 255)
+            pixels[i] = a or (outR shl 16) or (outG shl 8) or outB
         }
     }
 }

@@ -133,6 +133,7 @@ object VideoLutExporter {
             val frameIntervalUs = 1_000_000L / fps
             val totalFrames = ((durationMs / 1000.0) * fps).toInt().coerceAtLeast(1)
             val bufferInfo = MediaCodec.BufferInfo()
+            var lastReportedPct = -1
 
             for (frameIdx in 0 until totalFrames) {
                 val ptsUs = frameIdx * frameIntervalUs
@@ -164,7 +165,12 @@ object VideoLutExporter {
                     muxerStarted = started
                 }
 
-                onProgress((frameIdx + 1).toFloat() / totalFrames.toFloat().coerceAtLeast(1f))
+                val pct = (frameIdx + 1).toFloat() / totalFrames.toFloat().coerceAtLeast(1f)
+                val whole = (pct * 100f).toInt()
+                if (whole != lastReportedPct) {
+                    lastReportedPct = whole
+                    onProgress(pct)
+                }
             }
 
             val eosBufferId = encoder.dequeueInputBuffer(10_000L)
@@ -330,6 +336,22 @@ object VideoLutExporter {
             }
         }
         return out
+    }
+
+    fun writeImageFromBitmap(bitmap: Bitmap, image: android.media.Image) {
+        fillImageFromBitmap(bitmap, image)
+    }
+
+    fun convertRgbaBitmapToNv12(bitmap: Bitmap, width: Int, height: Int): ByteArray {
+        return rgbaBitmapToNv12(bitmap, width, height)
+    }
+
+    fun saveMp4FileToGallery(
+        context: Context,
+        sourceFile: File,
+        resolution: VideoExportResolution
+    ): Boolean {
+        return saveMp4ToGallery(context, sourceFile, resolution)
     }
 
     private fun saveMp4ToGallery(
