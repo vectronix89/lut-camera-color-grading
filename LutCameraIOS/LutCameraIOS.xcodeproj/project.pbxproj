@@ -11,6 +11,13 @@
 		1100000B0000000000000001 /* CubeLutParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000C0000000000000001 /* CubeLutParserTests.swift */; };
 		1100000C0000000000000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 1200000D0000000000000001 /* GoogleService-Info.plist */; };
 		1100000D0000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1D0000010000000000000001 /* FirebaseCore */; };
+		1100000E0000000000000001 /* DarkroomTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000E0000000000000001 /* DarkroomTheme.swift */; };
+		1100000F0000000000000001 /* StudioComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000F0000000000000001 /* StudioComponents.swift */; };
+		110000100000000000000001 /* LiveCameraStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000100000000000000001 /* LiveCameraStudioView.swift */; };
+		110000110000000000000001 /* PhotoGradingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000110000000000000001 /* PhotoGradingView.swift */; };
+		110000120000000000000001 /* VideoGradingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000120000000000000001 /* VideoGradingView.swift */; };
+		110000130000000000000001 /* StudioIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000130000000000000001 /* StudioIcon.swift */; };
+		110000140000000000000001 /* SolarIcons in Frameworks */ = {isa = PBXBuildFile; productRef = 1D0000020000000000000001 /* SolarIcons */; };
 		110000080000000000000001 /* LiveCameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000090000000000000001 /* LiveCameraManager.swift */; };
 		110000090000000000000001 /* VideoLutExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000A0000000000000001 /* VideoLutExporter.swift */; };
 		110000010000000000000001 /* LutCameraIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000010000000000000001 /* LutCameraIOSApp.swift */; };
@@ -48,6 +55,12 @@
 		120000070000000000000001 /* eterna_sample_33.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = eterna_sample_33.cube; sourceTree = "<group>"; };
 		120000080000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1200000D0000000000000001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		1200000E0000000000000001 /* DarkroomTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomTheme.swift; sourceTree = "<group>"; };
+		1200000F0000000000000001 /* StudioComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioComponents.swift; sourceTree = "<group>"; };
+		120000100000000000000001 /* LiveCameraStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCameraStudioView.swift; sourceTree = "<group>"; };
+		120000110000000000000001 /* PhotoGradingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGradingView.swift; sourceTree = "<group>"; };
+		120000120000000000000001 /* VideoGradingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoGradingView.swift; sourceTree = "<group>"; };
+		120000130000000000000001 /* StudioIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioIcon.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +69,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1100000D0000000000000001 /* FirebaseCore in Frameworks */,
+				110000140000000000000001 /* SolarIcons in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,6 +146,12 @@
 			isa = PBXGroup;
 			children = (
 				120000060000000000000001 /* LutGradingView.swift */,
+				1200000E0000000000000001 /* DarkroomTheme.swift */,
+				1200000F0000000000000001 /* StudioComponents.swift */,
+				120000100000000000000001 /* LiveCameraStudioView.swift */,
+				120000110000000000000001 /* PhotoGradingView.swift */,
+				120000120000000000000001 /* VideoGradingView.swift */,
+				120000130000000000000001 /* StudioIcon.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -172,6 +192,7 @@
 			name = LutCameraIOS;
 			packageProductDependencies = (
 				1D0000010000000000000001 /* FirebaseCore */,
+				1D0000020000000000000001 /* SolarIcons */,
 			);
 			productName = LutCameraIOS;
 			productReference = 100000010000000000000001 /* LutCameraIOS.app */;
@@ -221,6 +242,7 @@
 			mainGroup = 140000010000000000000001;
 			packageReferences = (
 				1E0000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				1E0000020000000000000001 /* XCRemoteSwiftPackageReference "icons-d2" */,
 			);
 			productRefGroup = 140000030000000000000001 /* Products */;
 			projectDirPath = "";
@@ -265,6 +287,12 @@
 				110000040000000000000001 /* LutShaders.metal in Sources */,
 				110000050000000000000001 /* BundledLutProvider.swift in Sources */,
 				110000060000000000000001 /* LutGradingView.swift in Sources */,
+				1100000E0000000000000001 /* DarkroomTheme.swift in Sources */,
+				1100000F0000000000000001 /* StudioComponents.swift in Sources */,
+				110000100000000000000001 /* LiveCameraStudioView.swift in Sources */,
+				110000110000000000000001 /* PhotoGradingView.swift in Sources */,
+				110000120000000000000001 /* VideoGradingView.swift in Sources */,
+				110000130000000000000001 /* StudioIcon.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -315,12 +343,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LutCameraIOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.lutcamera;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -334,11 +362,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LutCameraIOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.lutcamera;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -353,10 +381,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.lutcameraTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -371,10 +399,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vectronix89.lutcameraTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -425,6 +453,14 @@
 				minimumVersion = 11.0.0;
 			};
 		};
+		1E0000020000000000000001 /* XCRemoteSwiftPackageReference "icons-d2" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/godwin159/icons-d2.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.1.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -432,6 +468,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1E0000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
+		};
+		1D0000020000000000000001 /* SolarIcons */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1E0000020000000000000001 /* XCRemoteSwiftPackageReference "icons-d2" */;
+			productName = SolarIcons;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag to attach iOS build to (e.g. v0.2.1)"
+        description: "GitHub Release tag to attach iOS build to (e.g. v0.2.2)"
         required: false
-        default: "v0.2.1"
+        default: "v0.2.2"
       test_groups:
         description: "Firebase App Distribution tester groups (comma-separated)"
         required: false
@@ -42,7 +42,7 @@ jobs:
         id: release_meta
         run: |
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.release_tag || 'v0.2.1' }}"
+            TAG="${{ inputs.release_tag || 'v0.2.2' }}"
           else
             TAG="${GITHUB_REF_NAME}"
           fi

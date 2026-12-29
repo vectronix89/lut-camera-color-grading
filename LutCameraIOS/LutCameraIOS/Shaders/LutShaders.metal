@@ -6,7 +6,8 @@ struct LutUniforms {
     float lutSize;
     float2 uvScale;
     float2 uvOffset;
-    float2 _pad0;
+    uint orientationMode;
+    uint _pad0;
     float4 domainMin;
     float4 domainMax;
 };
@@ -15,6 +16,23 @@ struct VertexOut {
     float4 position [[position]];
     float2 texCoord;
 };
+
+static inline float2 applyOrientationUV(float2 uv, uint mode) {
+    float2 p = uv;
+    if ((mode & 4u) != 0u) {
+        p.x = 1.0 - p.x;
+    }
+    switch (mode & 3u) {
+        case 1u: // 90 deg CW (.right)
+            return float2(p.y, 1.0 - p.x);
+        case 2u: // 180 deg (.down)
+            return float2(1.0 - p.x, 1.0 - p.y);
+        case 3u: // 270 deg CW (.left)
+            return float2(1.0 - p.y, p.x);
+        default: // 0 deg (.up)
+            return p;
+    }
+}
 
 vertex VertexOut lutVertexShader(uint vertexID [[vertex_id]]) {
     float2 positions[3] = {
@@ -38,7 +56,8 @@ fragment float4 lutFragmentShader(
     constexpr sampler quadSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
     constexpr sampler lutSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
 
-    float2 uv = clamp(in.texCoord * uniforms.uvScale + uniforms.uvOffset, 0.0, 1.0);
+    float2 orientedUV = applyOrientationUV(in.texCoord, uniforms.orientationMode);
+    float2 uv = clamp(orientedUV * uniforms.uvScale + uniforms.uvOffset, 0.0, 1.0);
     float4 sampled = sourceTex.sample(quadSampler, uv);
     float3 baseRGB = sampled.rgb;
 

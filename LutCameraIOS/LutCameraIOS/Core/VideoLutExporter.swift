@@ -246,13 +246,18 @@ enum VideoLutExporter {
             }
 
             let codecType: AVVideoCodecType = (max(outWidth, outHeight) > 4096) ? .hevc : .h264
+            var compressionProps: [String: Any] = [
+                AVVideoAverageBitRateKey: resolution.bitRate,
+                AVVideoAllowFrameReorderingKey: false
+            ]
+            if codecType == .h264 {
+                compressionProps[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
+            }
             let writerVideoSettings: [String: Any] = [
                 AVVideoCodecKey: codecType,
                 AVVideoWidthKey: outWidth,
                 AVVideoHeightKey: outHeight,
-                AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: resolution.bitRate
-                ]
+                AVVideoCompressionPropertiesKey: compressionProps
             ]
             let writerVideoInput = AVAssetWriterInput(mediaType: .video, outputSettings: writerVideoSettings)
             writerVideoInput.expectsMediaDataInRealTime = false
@@ -307,19 +312,20 @@ enum VideoLutExporter {
             writer.startSession(atSourceTime: .zero)
 
             let durationSeconds = max(CMTimeGetSeconds(assetDuration), 0.001)
-            let ciContext = engine?.ciContext ?? CIContext()
+            let fallbackCIContext = engine == nil ? CIContext() : nil
             let colorSpace = CGColorSpaceCreateDeviceRGB()
             var textureCache: CVMetalTextureCache?
             if let device = engine?.device {
                 CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &textureCache)
             }
-            var reusableGradedTexture: MTLTexture?
 
             let group = DispatchGroup()
             let videoQueue = DispatchQueue(label: "com.vectronix89.lutcamera.export.video")
             let audioQueue = DispatchQueue(label: "com.vectronix89.lutcamera.export.audio")
 
             var videoFinished = false
+            var frameCount = 0
+            var lastReportedPercent = -1
             group.enter()
             writerVideoInput.requestMediaDataWhenReady(on: videoQueue) {
                 while writerVideoInput.isReadyForMoreMediaData && !videoFinished {
@@ -348,10 +354,9 @@ enum VideoLutExporter {
                                 outHeight: outHeight,
                                 orientation: orientation,
                                 engine: engine,
-                                ciContext: ciContext,
+                                fallbackCIContext: fallbackCIContext,
                                 colorSpace: colorSpace,
                                 textureCache: textureCache,
-                                reusableGradedTexture: &reusableGradedTexture,
                                 lutTexture: lutTexture,
                                 lutSize: lutSize,
                                 intensity: intensity,
@@ -363,8 +368,17 @@ enum VideoLutExporter {
                             }
                         }
 
+                        frameCount += 1
+                        if frameCount % 30 == 0, let cache = textureCache {
+                            CVMetalTextureCacheFlush(cache, 0)
+                        }
+
                         let pct = min(max(Float(CMTimeGetSeconds(pts) / durationSeconds), 0.0), 0.99)
-                        DispatchQueue.main.async { progressHandler(pct) }
+                        let wholePct = Int(pct * 100)
+                        if wholePct != lastReportedPercent {
+                            lastReportedPercent = wholePct
+                            DispatchQueue.main.async { progressHandler(pct) }
+                        }
                     }
                 }
             }
@@ -450,10 +464,9 @@ enum VideoLutExporter {
         outHeight: Int,
         orientation: CGImagePropertyOrientation,
         engine: MetalLutEngine?,
-        ciContext: CIContext,
+        fallbackCIContext: CIContext?,
         colorSpace: CGColorSpace,
         textureCache: CVMetalTextureCache?,
-        reusableGradedTexture: inout MTLTexture?,
         lutTexture: MTLTexture?,
         lutSize: Int,
         intensity: Float,
@@ -463,51 +476,38 @@ enum VideoLutExporter {
         let srcW = CVPixelBufferGetWidth(sourcePixelBuffer)
         let srcH = CVPixelBufferGetHeight(sourcePixelBuffer)
 
-        var uprightImage: CIImage?
-
-        if let engine, let cache = textureCache, lutTexture != nil, intensity > 0.0001 {
+        // Fast zero-copy 1-pass Metal GPU path (grading + orientation + scaling directly into destPixelBuffer)
+        if let engine, let cache = textureCache {
             var cvSrc: CVMetalTexture?
-            if CVMetalTextureCacheCreateTextureFromImage(
+            var cvDst: CVMetalTexture?
+            let srcOK = CVMetalTextureCacheCreateTextureFromImage(
                 kCFAllocatorDefault, cache, sourcePixelBuffer, nil, .bgra8Unorm, srcW, srcH, 0, &cvSrc
-            ) == kCVReturnSuccess, let cvSrc, let srcTex = CVMetalTextureGetTexture(cvSrc) {
-                if reusableGradedTexture == nil
-                    || reusableGradedTexture?.width != srcW
-                    || reusableGradedTexture?.height != srcH {
-                    let outDesc = MTLTextureDescriptor.texture2DDescriptor(
-                        pixelFormat: .bgra8Unorm,
-                        width: srcW,
-                        height: srcH,
-                        mipmapped: false
-                    )
-                    outDesc.usage = [.renderTarget, .shaderRead]
-                    reusableGradedTexture = engine.device.makeTexture(descriptor: outDesc)
-                }
+            ) == kCVReturnSuccess
+            let dstOK = CVMetalTextureCacheCreateTextureFromImage(
+                kCFAllocatorDefault, cache, destPixelBuffer, nil, .bgra8Unorm, outWidth, outHeight, 0, &cvDst
+            ) == kCVReturnSuccess
 
-                if let gradedTex = reusableGradedTexture {
-                    engine.renderToTexture(
-                        sourceTexture: srcTex,
-                        lutTexture: lutTexture,
-                        lutSize: lutSize,
-                        intensity: intensity,
-                        domainMin: domainMin,
-                        domainMax: domainMax,
-                        destinationTexture: gradedTex
-                    )
-                    if let mtlCI = CIImage(mtlTexture: gradedTex, options: [.colorSpace: colorSpace]) {
-                        uprightImage = mtlCI.transformed(
-                            by: CGAffineTransform(scaleX: 1, y: -1)
-                                .translatedBy(x: 0, y: -CGFloat(srcH))
-                        )
-                    }
-                }
+            if srcOK, dstOK,
+               let cvSrc, let cvDst,
+               let srcTex = CVMetalTextureGetTexture(cvSrc),
+               let dstTex = CVMetalTextureGetTexture(cvDst) {
+                engine.renderToTexture(
+                    sourceTexture: srcTex,
+                    lutTexture: lutTexture,
+                    lutSize: lutSize,
+                    intensity: intensity,
+                    domainMin: domainMin,
+                    domainMax: domainMax,
+                    orientation: orientation,
+                    destinationTexture: dstTex
+                )
+                return true
             }
         }
 
-        if uprightImage == nil {
-            uprightImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
-        }
-        guard let baseImage = uprightImage else { return false }
-
+        // CoreImage fallback only when Metal is unavailable
+        let ciContext = fallbackCIContext ?? engine?.ciContext ?? CIContext()
+        let baseImage = CIImage(cvPixelBuffer: sourcePixelBuffer)
         let oriented = baseImage.oriented(orientation)
         let ext = oriented.extent
         guard ext.width > 0 && ext.height > 0 else { return false }
@@ -537,9 +537,12 @@ enum VideoLutExporter {
                 return
             }
             PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
+                let request = PHAssetCreationRequest.forAsset()
+                let options = PHAssetResourceCreationOptions()
+                options.shouldMoveFile = deleteTempFileAfterSave
+                request.addResource(with: .video, fileURL: fileURL, options: options)
             }) { success, error in
-                if deleteTempFileAfterSave {
+                if deleteTempFileAfterSave && FileManager.default.fileExists(atPath: fileURL.path) {
                     try? FileManager.default.removeItem(at: fileURL)
                 }
                 DispatchQueue.main.async {

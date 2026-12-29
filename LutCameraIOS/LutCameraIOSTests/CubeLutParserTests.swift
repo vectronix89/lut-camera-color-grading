@@ -1,5 +1,6 @@
 import CoreGraphics
 import ImageIO
+import Metal
 import UIKit
 import XCTest
 @testable import LutCameraIOS
@@ -195,5 +196,63 @@ final class CubeLutParserTests: XCTestCase {
         XCTAssertLessThan(pixel[0], 15, "Red channel should be near 0, got \(pixel[0])")
         XCTAssertLessThan(pixel[1], 15, "Green channel should be near 0, got \(pixel[1])")
         XCTAssertGreaterThan(pixel[2], 240, "Blue channel should be near 255, got \(pixel[2])")
+    }
+
+    func testMetalOnePassOrientationRotation90CW() throws {
+        let engine = try XCTUnwrap(MetalLutEngine())
+        // 4x2 landscape source: left half Red (255,0,0), right half Green (0,255,0)
+        let srcDesc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: 4,
+            height: 2,
+            mipmapped: false
+        )
+        srcDesc.storageMode = .shared
+        srcDesc.usage = [.shaderRead]
+        let srcTex = try XCTUnwrap(engine.device.makeTexture(descriptor: srcDesc))
+
+        var srcPixels = [UInt8](repeating: 0, count: 4 * 2 * 4)
+        for y in 0..<2 {
+            for x in 0..<4 {
+                let idx = (y * 4 + x) * 4
+                if x < 2 {
+                    srcPixels[idx] = 255; srcPixels[idx + 1] = 0; srcPixels[idx + 2] = 0; srcPixels[idx + 3] = 255
+                } else {
+                    srcPixels[idx] = 0; srcPixels[idx + 1] = 255; srcPixels[idx + 2] = 0; srcPixels[idx + 3] = 255
+                }
+            }
+        }
+        srcTex.replace(region: MTLRegionMake2D(0, 0, 4, 2), mipmapLevel: 0, withBytes: srcPixels, bytesPerRow: 4 * 4)
+
+        // Rotated 90 deg CW (.right) into 2x4 portrait output: top half must be Red, bottom half must be Green
+        let dstDesc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: 2,
+            height: 4,
+            mipmapped: false
+        )
+        dstDesc.storageMode = .shared
+        dstDesc.usage = [.renderTarget, .shaderRead]
+        let dstTex = try XCTUnwrap(engine.device.makeTexture(descriptor: dstDesc))
+
+        engine.renderToTexture(
+            sourceTexture: srcTex,
+            lutTexture: nil,
+            lutSize: 0,
+            intensity: 0,
+            orientation: .right,
+            destinationTexture: dstTex
+        )
+
+        var outBGRA = [UInt8](repeating: 0, count: 2 * 4 * 4)
+        dstTex.getBytes(&outBGRA, bytesPerRow: 2 * 4, from: MTLRegionMake2D(0, 0, 2, 4), mipmapLevel: 0)
+
+        // Top row (y=0, x=0): BGRA -> B=0, G=0, R=255
+        XCTAssertGreaterThan(outBGRA[2], 240, "Top half after 90 CW should be Red")
+        XCTAssertLessThan(outBGRA[1], 15, "Top half green channel should be near 0")
+        // Bottom row (y=3, x=0): BGRA -> B=0, G=255, R=0
+        let bottomIdx = (3 * 2 + 0) * 4
+        XCTAssertGreaterThan(outBGRA[bottomIdx + 1], 240, "Bottom half after 90 CW should be Green")
+        XCTAssertLessThan(outBGRA[bottomIdx + 2], 15, "Bottom half red channel should be near 0")
     }
 }

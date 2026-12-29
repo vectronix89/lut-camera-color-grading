@@ -15,13 +15,15 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.1</string>
+    <string>0.2.2</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Aplikasi membutuhkan akses kamera untuk menampilkan pratinjau 3D LUT secara langsung.</string>
+    <string>Aplikasi membutuhkan akses kamera untuk menampilkan pratinjau 3D LUT serta mengambil foto dan video secara langsung.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Aplikasi membutuhkan akses mikrofon untuk merekam audio saat merekam video 3D LUT.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Aplikasi membutuhkan akses simpan galeri untuk menyimpan foto dan video hasil color grading.</string>
     <key>NSPhotoLibraryUsageDescription</key>

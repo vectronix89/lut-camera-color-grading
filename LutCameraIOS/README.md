@@ -1,4 +1,4 @@
-# LutCameraIOS (Xcode / SwiftUI / Metal) — v0.2.1
+# LutCameraIOS (Xcode / SwiftUI / Metal) v0.2.2
 
 iOS color grading application targeting `iOS 16.0+` built with SwiftUI, Metal (`MTLTexture` 3D LUT + `LutShaders.metal`), `AVFoundation` live camera preview (`LiveCameraManager`), and `AVAssetReader`/`AVAssetWriter` multi-resolution video export (`VideoLutExporter`).
 

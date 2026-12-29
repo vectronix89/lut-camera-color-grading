@@ -1,5 +1,7 @@
 import CoreImage
+import CoreVideo
 import Foundation
+import ImageIO
 import Metal
 import MetalKit
 import simd
@@ -11,7 +13,8 @@ final class MetalLutEngine {
         var lutSize: Float
         var uvScale: SIMD2<Float>
         var uvOffset: SIMD2<Float>
-        var _pad0: SIMD2<Float> = .zero
+        var orientationMode: UInt32 = 0
+        var _pad0: UInt32 = 0
         var domainMin: SIMD4<Float>
         var domainMax: SIMD4<Float>
     }
@@ -22,6 +25,11 @@ final class MetalLutEngine {
     private let pipelineState: MTLRenderPipelineState
     private let textureLoader: MTKTextureLoader
     private let fallback3DTexture: MTLTexture
+
+    // Lightweight single-entry source texture cache for instant intensity slider & re-grading
+    private let cacheLock = NSLock()
+    private var cachedSourceImageId: ObjectIdentifier?
+    private var cachedSourceTexture: MTLTexture?
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -80,6 +88,19 @@ final class MetalLutEngine {
         return texture
     }
 
+    static func orientationMode(for orientation: CGImagePropertyOrientation) -> UInt32 {
+        switch orientation {
+        case .up: return 0
+        case .right: return 1
+        case .down: return 2
+        case .left: return 3
+        case .upMirrored: return 4
+        case .rightMirrored: return 5
+        case .downMirrored: return 6
+        case .leftMirrored: return 7
+        }
+    }
+
     func renderToTexture(
         sourceTexture: MTLTexture,
         lutTexture: MTLTexture?,
@@ -87,6 +108,7 @@ final class MetalLutEngine {
         intensity: Float,
         domainMin: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         domainMax: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
+        orientation: CGImagePropertyOrientation = .up,
         destinationTexture: MTLTexture
     ) {
         let passDesc = MTLRenderPassDescriptor()
@@ -104,6 +126,7 @@ final class MetalLutEngine {
             lutSize: Float(lutSize),
             uvScale: SIMD2<Float>(1, 1),
             uvOffset: SIMD2<Float>(0, 0),
+            orientationMode: Self.orientationMode(for: orientation),
             domainMin: SIMD4<Float>(domainMin, 0),
             domainMax: SIMD4<Float>(domainMax, 0)
         )
@@ -125,6 +148,52 @@ final class MetalLutEngine {
 
         cmdBuffer.commit()
         cmdBuffer.waitUntilCompleted()
+    }
+
+    /// Direct 1-pass GPU grading from a CVPixelBuffer to a UIImage (no intermediate CIContext or CGContext upload).
+    func applyToPixelBuffer(
+        _ pixelBuffer: CVPixelBuffer,
+        lutTexture: MTLTexture?,
+        lutSize: Int,
+        intensity: Float,
+        domainMin: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        domainMax: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
+    ) -> UIImage? {
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        guard width > 0, height > 0 else { return nil }
+
+        var cache: CVMetalTextureCache?
+        guard CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache) == kCVReturnSuccess,
+              let cache else { return nil }
+
+        var cvSrc: CVMetalTexture?
+        guard CVMetalTextureCacheCreateTextureFromImage(
+            kCFAllocatorDefault, cache, pixelBuffer, nil, .bgra8Unorm, width, height, 0, &cvSrc
+        ) == kCVReturnSuccess, let cvSrc, let srcTex = CVMetalTextureGetTexture(cvSrc) else {
+            return nil
+        }
+
+        let outDesc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        outDesc.storageMode = .shared
+        outDesc.usage = [.renderTarget, .shaderRead]
+        guard let outTex = device.makeTexture(descriptor: outDesc) else { return nil }
+
+        renderToTexture(
+            sourceTexture: srcTex,
+            lutTexture: lutTexture,
+            lutSize: lutSize,
+            intensity: intensity,
+            domainMin: domainMin,
+            domainMax: domainMax,
+            destinationTexture: outTex
+        )
+        return makeUIImage(fromBGRA8Texture: outTex, scale: 1.0)
     }
 
     func renderToDrawable(
@@ -196,7 +265,7 @@ final class MetalLutEngine {
         }
         let normalizedImage = image.normalizedOrientation()
         guard let cgImage = normalizedImage.cgImage,
-              let srcTexture = makeSourceTexture(from: cgImage) else {
+              let srcTexture = cachedOrMakeSourceTexture(from: cgImage) else {
             return image
         }
 
@@ -221,6 +290,23 @@ final class MetalLutEngine {
         )
 
         return makeUIImage(fromBGRA8Texture: outTexture, scale: normalizedImage.scale) ?? image
+    }
+
+    private func cachedOrMakeSourceTexture(from cgImage: CGImage) -> MTLTexture? {
+        let key = ObjectIdentifier(cgImage)
+        cacheLock.lock()
+        if cachedSourceImageId == key, let cached = cachedSourceTexture {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+
+        guard let created = makeSourceTexture(from: cgImage) else { return nil }
+        cacheLock.lock()
+        cachedSourceImageId = key
+        cachedSourceTexture = created
+        cacheLock.unlock()
+        return created
     }
 
     private func makeSourceTexture(from cgImage: CGImage) -> MTLTexture? {
