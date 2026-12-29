@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "security"
+
+  - package-ecosystem: "gradle"
+    directory: "/LutCameraAndroid"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "android"
+
+  - package-ecosystem: "swift"
+    directory: "/LutCameraIOS"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "ios"
