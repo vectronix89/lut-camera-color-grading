@@ -63,6 +63,17 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Decode Optional Firebase iOS Plist
+        env:
+          FIREBASE_IOS_PLIST_BASE64: ${{ secrets.FIREBASE_IOS_PLIST_BASE64 }}
+        run: |
+          if [ -n "$FIREBASE_IOS_PLIST_BASE64" ]; then
+            echo "$FIREBASE_IOS_PLIST_BASE64" | base64 -d > LutCameraIOS/LutCameraIOS/GoogleService-Info.plist
+            echo "Decoded LutCameraIOS/LutCameraIOS/GoogleService-Info.plist from GitHub Secret."
+          else
+            echo "FIREBASE_IOS_PLIST_BASE64 not set; building without Firebase plist."
+          fi
+
       - name: Build iOS Release (.ipa) & Optional Firebase Distribution
         env:
           RELEASE_VERSION: ${{ steps.release_meta.outputs.version }}

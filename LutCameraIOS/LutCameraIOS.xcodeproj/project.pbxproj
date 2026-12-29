@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		1100000A0000000000000001 /* classic_chrome_33.cube in Resources */ = {isa = PBXBuildFile; fileRef = 1200000B0000000000000001 /* classic_chrome_33.cube */; };
 		1100000B0000000000000001 /* CubeLutParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000C0000000000000001 /* CubeLutParserTests.swift */; };
-		1100000C0000000000000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 1200000D0000000000000001 /* GoogleService-Info.plist */; };
 		1100000D0000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1D0000010000000000000001 /* FirebaseCore */; };
 		1100000E0000000000000001 /* DarkroomTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000E0000000000000001 /* DarkroomTheme.swift */; };
 		1100000F0000000000000001 /* StudioComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1200000F0000000000000001 /* StudioComponents.swift */; };
@@ -54,7 +53,7 @@
 		120000060000000000000001 /* LutGradingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LutGradingView.swift; sourceTree = "<group>"; };
 		120000070000000000000001 /* eterna_sample_33.cube */ = {isa = PBXFileReference; lastKnownFileType = text; path = eterna_sample_33.cube; sourceTree = "<group>"; };
 		120000080000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		1200000D0000000000000001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		1200000D0000000000000001 /* GoogleService-Info.plist.example */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "GoogleService-Info.plist.example"; sourceTree = "<group>"; };
 		1200000E0000000000000001 /* DarkroomTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomTheme.swift; sourceTree = "<group>"; };
 		1200000F0000000000000001 /* StudioComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioComponents.swift; sourceTree = "<group>"; };
 		120000100000000000000001 /* LiveCameraStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCameraStudioView.swift; sourceTree = "<group>"; };
@@ -97,7 +96,7 @@
 			children = (
 				120000010000000000000001 /* LutCameraIOSApp.swift */,
 				120000080000000000000001 /* Info.plist */,
-				1200000D0000000000000001 /* GoogleService-Info.plist */,
+				1200000D0000000000000001 /* GoogleService-Info.plist.example */,
 				140000040000000000000001 /* Core */,
 				140000050000000000000001 /* Shaders */,
 				140000060000000000000001 /* Views */,
@@ -184,6 +183,7 @@
 				170000010000000000000001 /* Sources */,
 				130000010000000000000001 /* Frameworks */,
 				180000010000000000000001 /* Resources */,
+				1F0000010000000000000001 /* Copy Optional GoogleService-Info.plist */,
 			);
 			buildRules = (
 			);
@@ -261,7 +261,6 @@
 			files = (
 				110000070000000000000001 /* eterna_sample_33.cube in Resources */,
 				1100000A0000000000000001 /* classic_chrome_33.cube in Resources */,
-				1100000C0000000000000001 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -273,6 +272,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		1F0000010000000000000001 /* Copy Optional GoogleService-Info.plist */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Optional GoogleService-Info.plist";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ -f \"${SRCROOT}/LutCameraIOS/GoogleService-Info.plist\" ]; then\n  cp \"${SRCROOT}/LutCameraIOS/GoogleService-Info.plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\nelse\n  echo \"note: GoogleService-Info.plist not found; skipping optional Firebase bundle copy.\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		170000010000000000000001 /* Sources */ = {

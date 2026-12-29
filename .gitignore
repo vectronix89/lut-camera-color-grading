@@ -13,3 +13,7 @@ app/build/
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Firebase client configs (keep *.example templates in git)
+GoogleService-Info.plist
+google-services.json
