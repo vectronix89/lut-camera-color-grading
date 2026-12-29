@@ -251,7 +251,7 @@ fun VideoGradingScreen(
         status = StudioStatus("Mengekspor video ${selectedResolution.label} (.mp4)...", StatusTone.NEUTRAL)
 
         scope.launch {
-            val errorMsg = withContext(Dispatchers.IO) {
+            val saved = withContext(Dispatchers.IO) {
                 VideoLutExporter.exportGradedVideoToGallery(
                     context = context,
                     sourceUri = uri,
@@ -264,13 +264,13 @@ fun VideoGradingScreen(
                 )
             }
             isExporting = false
-            if (errorMsg == null) {
+            if (saved) {
                 exportProgress = 1f
                 status = StudioStatus("Video ${selectedResolution.label} berhasil disimpan ke Galeri.", StatusTone.SUCCESS)
                 dialogTitle = "Video Tersimpan"
-                dialogMessage = "Video ${selectedResolution.label} dengan profil ${lutController.shortLabel()} berhasil disimpan ke Galeri (Movies/LUTCamera)."
+                dialogMessage = "Video ${selectedResolution.label} dengan profil ${lutController.shortLabel()} berhasil disimpan ke Galeri (Movies/LutCamera)."
             } else {
-                status = StudioStatus(errorMsg, StatusTone.ERROR)
+                status = StudioStatus("Gagal mengekspor video ${selectedResolution.label}. Coba resolusi yang didukung perangkat.", StatusTone.ERROR)
             }
         }
     }

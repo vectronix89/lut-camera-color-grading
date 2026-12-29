@@ -331,7 +331,7 @@ fun LiveCameraScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             HudCircleButton(
-                contentDescription = "Kembali ke Beranda",
+                accessibilityLabel = "Kembali ke Beranda",
                 onClick = {
                     if (!isRecordingVideo && !isFinalizingVideo) onBack()
                 }
@@ -398,7 +398,7 @@ fun LiveCameraScreen(
             }
 
             HudCircleButton(
-                contentDescription = "Ganti Kamera Depan atau Belakang",
+                accessibilityLabel = "Ganti Kamera Depan atau Belakang",
                 onClick = {
                     if (!isRecordingVideo && !isFinalizingVideo) {
                         flipTriggerCount += 1
@@ -639,14 +639,14 @@ fun LiveCameraScreen(
 
 @Composable
 private fun HudCircleButton(
-    contentDescription: String,
+    accessibilityLabel: String,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
     Surface(
         modifier = Modifier
             .size(44.dp)
-            .semantics { this.contentDescription = contentDescription }
+            .semantics { contentDescription = accessibilityLabel }
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         shape = CircleShape,
